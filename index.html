@@ -10,7 +10,7 @@
 <link rel="apple-touch-icon" href="icon-192.png">
 <meta name="theme-color" content="#1f6feb">
 <script>if('serviceWorker' in navigator) addEventListener('load',function(){navigator.serviceWorker.register('sw.js').catch(function(){});});</script>
-<meta name="luz-build" content="29.11 11:00">
+<meta name="luz-build" content="29.11 11:25">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -165,7 +165,7 @@
   .mg-res { background: color-mix(in srgb, #2f9e44 10%, transparent); border: 1px solid #9c9; border-radius: 10px; padding: 8px; margin-top: 10px; font-size: 15px; }
   #undoToast { position: fixed; bottom: 22px; left: 50%; transform: translateX(-50%); z-index: 9004; background: #222; color: #fff; border-radius: 22px; padding: 10px 16px; display: flex; gap: 14px; align-items: center; font-size: 15px; box-shadow: 0 4px 14px rgba(0,0,0,.3); }
   #undoToast button { background: none; border: 0; color: #8fc1ff; font: inherit; font-weight: 700; cursor: pointer; }
-  #newVer { position: fixed; bottom: 22px; left: 50%; transform: translateX(-50%); z-index: 9002; background: #1f6feb; color: #fff; padding: 10px 18px; border-radius: 22px; font-size: 15px; border: 0; box-shadow: 0 4px 14px rgba(0,0,0,.3); cursor: pointer; }
+  #newVer-unused { position: fixed; bottom: 22px; left: 50%; transform: translateX(-50%); z-index: 9002; background: #1f6feb; color: #fff; padding: 10px 18px; border-radius: 22px; font-size: 15px; border: 0; box-shadow: 0 4px 14px rgba(0,0,0,.3); cursor: pointer; }
   @keyframes bslide { from { background-position: -40% 0; } to { background-position: 140% 0; } }
   .btn.crimson { background: #a3173a; border-color: #a3173a; color: #fff; font-weight: 500; }
 
@@ -904,35 +904,8 @@ async function refresh() {
   } catch (e) {} finally { REFRESHING = false; }
 }
 setInterval(refresh, 30000);
-// ---------- עדכון גרסה אוטומטי ----------
-const BUILD_ID = '29.11 11:00';
-let VER_BUSY = false;
-function verGo(target) {
-  try { sessionStorage.setItem('verTry:' + target, '1'); } catch (e) {}
-  const u = new URL(location.href); u.searchParams.set('v', Date.now()); location.replace(u.href);
-}
-async function checkVersion(fromBg) {
-  if (VER_BUSY || BUILD_ID === 'test' || BUILD_ID.indexOf('__') === 0) return;
-  VER_BUSY = true;
-  try {
-    const r = await fetch(location.href, { cache: 'reload' });
-    const m = (await r.text()).match(new RegExp('luz-build' + '" content="([^"]*)"'));
-    if (m && m[1] !== BUILD_ID) {
-      let done = false; try { done = !!sessionStorage.getItem('verTry:' + m[1]); } catch (e) {}
-      if (done) return;
-      const idle = !dlg.open && !$('txt').value.trim() && !REC;
-      if (fromBg && idle) { verGo(m[1]); return; }
-      if (!$('newVer')) {
-        const b = document.createElement('button'); b.id = 'newVer'; b.textContent = '🔄 יש גרסה חדשה · לחיצה לעדכון';
-        b.onclick = () => verGo(m[1]); document.body.appendChild(b);
-      }
-    }
-  } catch (e) {} finally { VER_BUSY = false; }
-}
-setTimeout(() => checkVersion(false), 4000);
-setInterval(() => { if (!document.hidden) checkVersion(false); }, 300000);
-document.addEventListener('visibilitychange', () => { if (!document.hidden) checkVersion(true); });
-window.addEventListener('online', () => { refresh(); checkVersion(false); });
+window.addEventListener('online', () => { refresh(); });
+try { if ('serviceWorker' in navigator) navigator.serviceWorker.ready.then(r => { if (r.periodicSync) r.periodicSync.register('luz-refresh', { minInterval: 12 * 3600 * 1000 }).catch(() => {}); }).catch(() => {}); } catch (e) {}
 
 document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
 $('btnMe').onclick = () => askWho(false);
@@ -1001,7 +974,7 @@ function settings() {
     '<b>מיקום המיקרופון</b><div class="opt"><button class="btn" id="sMicReset">החזרה לפינה</button></div>' +
     (pushSupported() ? '<b>התראות בטלפון הזה</b><div class="opt"><button class="btn" id="sPush">' + (pushOn() ? 'פעילות ✓ (שליחה מחדש)' : 'הפעלה') + '</button></div>' : '') +
     '<b>מי משתמש במכשיר</b><div class="opt"><button class="btn" id="sWho">' + esc(ME() || 'בחירה') + ' (החלפה)</button></div>' +
-    '<p class="note" style="text-align:center;margin:10px 0 0">גרסת האפליקציה: 29.11 11:00</p>' +
+    '<p class="note" style="text-align:center;margin:10px 0 0">גרסת האפליקציה: 29.11 11:25</p>' +
     '<div class="row"><button class="btn primary" id="sClose">סגירה</button></div>');
   dlg.querySelectorAll('[data-ms]').forEach(b => b.onclick = () => { try { localStorage.setItem('micSize', b.dataset.ms); } catch (e) {} applyMicSize(); settings(); });
   dlg.querySelectorAll('[data-pal]').forEach(b => b.onclick = () => { closeDlg(); choosePalette(b.dataset.pal); });

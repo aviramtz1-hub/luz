@@ -45,8 +45,18 @@ async function pushContent() {
   } catch (e) {}
   return generic;
 }
+// מוריד ברקע את הגרסה האחרונה של האפליקציה, כך שהפתיחה הבאה כבר תהיה מעודכנת. בלי שום חיווי.
+async function warmApp() {
+  try {
+    const urls = [self.registration.scope, 'config.js'];
+    try { const c = await caches.open('cfg'); const r = await c.match('cfg'); const cfg = r && await r.json(); if (cfg && cfg.k) urls.push(self.registration.scope + '?k=' + encodeURIComponent(cfg.k)); } catch (e) {}
+    await Promise.all(urls.map(u => fetch(u, { cache: 'reload' }).catch(() => {})));
+  } catch (e) {}
+}
+self.addEventListener('periodicsync', e => { if (e.tag === 'luz-refresh') e.waitUntil(warmApp()); });
 self.addEventListener('push', e => {
   e.waitUntil((async () => {
+    warmApp();
     const n = await pushContent();
     await self.registration.showNotification(n.title, {
       body: n.body, icon: 'icon-192.png', badge: 'icon-192.png', tag: n.tag, renotify: true,
