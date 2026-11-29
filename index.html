@@ -10,7 +10,7 @@
 <link rel="apple-touch-icon" href="icon-192.png">
 <meta name="theme-color" content="#1f6feb">
 <script>if('serviceWorker' in navigator) addEventListener('load',function(){navigator.serviceWorker.register('sw.js').catch(function(){});});</script>
-<meta name="luz-build" content="29.11 11:35">
+<meta name="luz-build" content="29.11 11:40">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -979,7 +979,7 @@ function settings() {
     '<b>מיקום המיקרופון</b><div class="opt"><button class="btn" id="sMicReset">החזרה לפינה</button></div>' +
     (pushSupported() ? '<b>התראות בטלפון הזה</b><div class="opt"><button class="btn" id="sPush">' + (pushOn() ? 'פעילות ✓ (שליחה מחדש)' : 'הפעלה') + '</button></div>' : '') +
     '<b>מי משתמש במכשיר</b><div class="opt"><button class="btn" id="sWho">' + esc(ME() || 'בחירה') + ' (החלפה)</button></div>' +
-    '<p class="note" style="text-align:center;margin:10px 0 0">גרסת האפליקציה: 29.11 11:35</p>' +
+    '<p class="note" style="text-align:center;margin:10px 0 0">גרסת האפליקציה: 29.11 11:40</p>' +
     '<div class="row"><button class="btn primary" id="sClose">סגירה</button></div>');
   dlg.querySelectorAll('[data-ms]').forEach(b => b.onclick = () => { try { localStorage.setItem('micSize', b.dataset.ms); } catch (e) {} applyMicSize(); settings(); });
   dlg.querySelectorAll('[data-pal]').forEach(b => b.onclick = () => { closeDlg(); choosePalette(b.dataset.pal); });
@@ -1539,7 +1539,7 @@ $('selMerge').onclick = () => {
   const opts = (name, vals, def, ph) => {
     const inList = vals.includes(def);
     return vals.map(v => '<label class="mg-opt"><input type="radio" name="' + name + '" value="' + esc(v) + '"' + (v === def ? ' checked' : '') + '> ' + (v ? esc(v) : '—') + '</label>').join('') +
-      '<label class="mg-opt"><input type="radio" name="' + name + '" value="__o"' + (inList ? '' : ' checked') + '> אחר: <input type="text" id="mg_' + name + '_o" placeholder="' + ph + '"></label>';
+      '<label class="mg-opt"><input type="radio" name="' + name + '" value="__o"' + (inList ? '' : ' checked') + '> עריכה: <input type="text" id="mg_' + name + '_o" value="' + esc(def) + '" placeholder="' + ph + '"></label>';
   };
   const times = uniq(its.map(i => i.time || '')), titles = uniq(its.map(i => i.title)), dates = uniq(its.map(i => i.date));
   const defTime = times.slice().sort((a, b) => b.length - a.length)[0], defTitle = titles.slice().sort((a, b) => b.length - a.length)[0];
@@ -1555,6 +1555,7 @@ $('selMerge').onclick = () => {
   const prev = () => { const c = cur(); $('mgRes').innerHTML = 'יישאר: <b>' + esc([c.person, c.title, c.time].filter(String).join(' ')) + '</b>' + (c.date ? ' · ' + DAYS[dow(c.date)] + ' ' + short(c.date) : ''); $('mgOk').disabled = !c.title; };
   $('mgBox').addEventListener('input', prev); $('mgBox').addEventListener('change', prev); prev();
   dlg.querySelectorAll('input[type=text],input:not([type])').forEach(inp => { if (inp.id && inp.id.startsWith('mg_')) inp.addEventListener('focus', () => { const r = dlg.querySelector('input[name=' + inp.id.slice(3, 6) + '][value=__o]'); if (r) { r.checked = true; prev(); } }); });
+  ['mgt', 'mgn'].forEach(nm => dlg.querySelectorAll('input[name=' + nm + ']').forEach(r => r.addEventListener('change', () => { if (r.value !== '__o' && r.checked) $('mg_' + nm + '_o').value = r.value; })));
   $('mgNo').onclick = closeDlg;
   $('mgOk').onclick = async () => {
     const c = cur(); if (!c.title) return;
