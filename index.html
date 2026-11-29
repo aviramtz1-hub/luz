@@ -10,7 +10,7 @@
 <link rel="apple-touch-icon" href="icon-192.png">
 <meta name="theme-color" content="#1f6feb">
 <script>if('serviceWorker' in navigator) addEventListener('load',function(){navigator.serviceWorker.register('sw.js').catch(function(){});});</script>
-<meta name="luz-build" content="29.11 10:38">
+<meta name="luz-build" content="29.11 11:00">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -905,12 +905,11 @@ async function refresh() {
 }
 setInterval(refresh, 30000);
 // ---------- עדכון גרסה אוטומטי ----------
-const BUILD_ID = '29.11 10:38';
+const BUILD_ID = '29.11 11:00';
 let VER_BUSY = false;
 function verGo(target) {
-  // מרעננים את הכתובת האמיתית בקאש, ואם עדיין ישנה: טוענים כתובת חדשה לגמרי
-  let tries = 0; try { tries = +(sessionStorage.getItem('verTry:' + target) || 0); sessionStorage.setItem('verTry:' + target, String(tries + 1)); } catch (e) {}
-  if (tries >= 1) { const u = new URL(location.href); u.searchParams.set('v', Date.now()); location.replace(u.href); } else location.reload();
+  try { sessionStorage.setItem('verTry:' + target, '1'); } catch (e) {}
+  const u = new URL(location.href); u.searchParams.set('v', Date.now()); location.replace(u.href);
 }
 async function checkVersion(fromBg) {
   if (VER_BUSY || BUILD_ID === 'test' || BUILD_ID.indexOf('__') === 0) return;
@@ -919,10 +918,10 @@ async function checkVersion(fromBg) {
     const r = await fetch(location.href, { cache: 'reload' });
     const m = (await r.text()).match(new RegExp('luz-build' + '" content="([^"]*)"'));
     if (m && m[1] !== BUILD_ID) {
-      let tries = 0; try { tries = +(sessionStorage.getItem('verTry:' + m[1]) || 0); } catch (e) {}
+      let done = false; try { done = !!sessionStorage.getItem('verTry:' + m[1]); } catch (e) {}
+      if (done) return;
       const idle = !dlg.open && !$('txt').value.trim() && !REC;
-      if (tries >= 2) return;
-      if (fromBg && idle && tries === 0) { verGo(m[1]); return; }
+      if (fromBg && idle) { verGo(m[1]); return; }
       if (!$('newVer')) {
         const b = document.createElement('button'); b.id = 'newVer'; b.textContent = '🔄 יש גרסה חדשה · לחיצה לעדכון';
         b.onclick = () => verGo(m[1]); document.body.appendChild(b);
@@ -1002,7 +1001,7 @@ function settings() {
     '<b>מיקום המיקרופון</b><div class="opt"><button class="btn" id="sMicReset">החזרה לפינה</button></div>' +
     (pushSupported() ? '<b>התראות בטלפון הזה</b><div class="opt"><button class="btn" id="sPush">' + (pushOn() ? 'פעילות ✓ (שליחה מחדש)' : 'הפעלה') + '</button></div>' : '') +
     '<b>מי משתמש במכשיר</b><div class="opt"><button class="btn" id="sWho">' + esc(ME() || 'בחירה') + ' (החלפה)</button></div>' +
-    '<p class="note" style="text-align:center;margin:10px 0 0">גרסת האפליקציה: 29.11 10:38</p>' +
+    '<p class="note" style="text-align:center;margin:10px 0 0">גרסת האפליקציה: 29.11 11:00</p>' +
     '<div class="row"><button class="btn primary" id="sClose">סגירה</button></div>');
   dlg.querySelectorAll('[data-ms]').forEach(b => b.onclick = () => { try { localStorage.setItem('micSize', b.dataset.ms); } catch (e) {} applyMicSize(); settings(); });
   dlg.querySelectorAll('[data-pal]').forEach(b => b.onclick = () => { closeDlg(); choosePalette(b.dataset.pal); });
