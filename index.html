@@ -10,7 +10,7 @@
 <link rel="apple-touch-icon" href="icon-192.png">
 <meta name="theme-color" content="#1f6feb">
 <script>if('serviceWorker' in navigator) addEventListener('load',function(){navigator.serviceWorker.register('sw.js').catch(function(){});});</script>
-<meta name="luz-build" content="29.11 11:25">
+<meta name="luz-build" content="29.11 11:35">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -152,13 +152,17 @@
   body.selmode .item.one.sel { background: color-mix(in srgb, var(--accent) 16%, transparent); }
   body.selmode .mic { display: none; }
   #btnSel.on { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
-  #selBar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 9003; background: var(--card); border-top: 1px solid var(--line); padding: 10px 14px calc(10px + env(safe-area-inset-bottom)); display: none; box-shadow: 0 -4px 14px rgba(0,0,0,.12); }
+  #selBar { display: none; background: #1f6feb; color: #fff; border-radius: 28px; padding: 6px 8px; margin: 6px auto 8px; width: max-content; max-width: 100%; box-sizing: border-box; box-shadow: 0 8px 22px rgba(31,111,235,.4); }
   body.selmode #selBar { display: block; }
-  #selBar .cnt { font-size: 13px; color: var(--muted); margin-bottom: 6px; }
-  #selBar .row { display: flex; gap: 8px; flex-wrap: wrap; }
-  #selBar .btn { flex: 1 1 auto; }
-  #selBar .btn:disabled { opacity: .4; }
-  body.selmode { padding-bottom: 130px; }
+  #selBar .cnt { display: none; }
+  #selBar.floattop .cnt { display: block; }
+  #selBar.floattop { position: fixed; top: 10px; left: 50%; transform: translateX(-50%); z-index: 9003; margin: 0; border-radius: 18px; padding: 8px 10px; }
+  #selBar .cnt { font-size: 14px; font-weight: 700; margin: 0 4px 6px; }
+  #selBar .row { display: flex; gap: 6px; flex-wrap: nowrap; }
+  #selBar .btn { flex: none; min-height: 40px; padding: 6px 14px; border-radius: 22px; font-size: 15px; white-space: nowrap; background: #fff; color: #1f6feb; border-color: #fff; font-weight: 700; }
+  #selBar .btn.danger { color: #c0262d; }
+  #selBar .btn:last-child { background: transparent; color: #fff; border-color: #fff; }
+  #selBar .btn:disabled { opacity: .55; }
   .mg-opt { display: flex; gap: 8px; align-items: center; border: 1px solid var(--line); border-radius: 10px; padding: 7px 9px; margin: 4px 0; font-size: 15px; }
   .mg-opt input[type=text], .mg-opt input:not([type]) { flex: 1; min-width: 0; font: inherit; padding: 4px 6px; border: 1px solid var(--line); border-radius: 6px; }
   .mg-lab { font-size: 13px; color: var(--muted); margin-top: 10px; }
@@ -293,7 +297,7 @@
 </style>
 </head>
 <body>
-<div id="selBar"><div class="cnt" id="selCnt"></div><div class="row"><button class="btn primary" id="selMerge">🔗 זה אותו אירוע, לאחד</button><button class="btn danger" id="selDel">🗑️ מחיקה</button><button class="btn" id="selCancel">ביטול</button></div></div>
+<div id="selBar"><div class="cnt" id="selCnt"></div><div class="row"><button class="btn primary" id="selMerge">🔗 לאחד</button><button class="btn danger" id="selDel">🗑️ מחיקה</button><button class="btn" id="selCancel">ביטול</button></div></div>
 <div id="splash"><div class="sname">הלו"ז שלנו נפתח…</div></div>
 <div id="busy"></div><div id="busyPill">מעדכן…</div>
 <div class="app">
@@ -852,6 +856,7 @@ $('btnUndo').onclick = async () => {
 
 // ---------- dialogs ----------
 const dlg = $('dlg');
+const SELBAR = $('selBar');
 let SEL = null, LP_T = null, LP_FIRED = false, LP_X = 0, LP_Y = 0;
 function openDlg(html, locked) { dlg.classList.remove('narrow'); delete dlg.dataset.locked; if (locked) dlg.dataset.locked = '1'; dlg.innerHTML = html; if (!dlg.open) dlg.showModal(); }
 function menuDlg(html) { openDlg(html); dlg.classList.add('narrow'); }
@@ -974,7 +979,7 @@ function settings() {
     '<b>מיקום המיקרופון</b><div class="opt"><button class="btn" id="sMicReset">החזרה לפינה</button></div>' +
     (pushSupported() ? '<b>התראות בטלפון הזה</b><div class="opt"><button class="btn" id="sPush">' + (pushOn() ? 'פעילות ✓ (שליחה מחדש)' : 'הפעלה') + '</button></div>' : '') +
     '<b>מי משתמש במכשיר</b><div class="opt"><button class="btn" id="sWho">' + esc(ME() || 'בחירה') + ' (החלפה)</button></div>' +
-    '<p class="note" style="text-align:center;margin:10px 0 0">גרסת האפליקציה: 29.11 11:25</p>' +
+    '<p class="note" style="text-align:center;margin:10px 0 0">גרסת האפליקציה: 29.11 11:35</p>' +
     '<div class="row"><button class="btn primary" id="sClose">סגירה</button></div>');
   dlg.querySelectorAll('[data-ms]').forEach(b => b.onclick = () => { try { localStorage.setItem('micSize', b.dataset.ms); } catch (e) {} applyMicSize(); settings(); });
   dlg.querySelectorAll('[data-pal]').forEach(b => b.onclick = () => { closeDlg(); choosePalette(b.dataset.pal); });
@@ -1500,9 +1505,24 @@ function selUpdate() {
   $('selCnt').textContent = n ? n + ' פריטים נבחרו' : 'לחיצה על פריטים (עם ★) כדי לבחור';
   $('selMerge').disabled = n < 2; $('selDel').disabled = n < 1;
 }
-function selStart(id) { SEL = new Set(id ? [id] : []); selUpdate(); render(); }
-function selStop() { SEL = null; selUpdate(); render(); }
-function selToggle(id) { if (SEL.has(id)) SEL.delete(id); else SEL.add(id); selUpdate(); render(); }
+function selStart(id) { SEL = new Set(id ? [id] : []); render(); selUpdate(); }
+function selStop() { SEL = null; document.body.appendChild(SELBAR); selUpdate(); render(); }
+function selToggle(id) { if (SEL.has(id)) SEL.delete(id); else SEL.add(id); render(); selUpdate(); }
+// הסרגל צמוד מתחת לפריטים המסומנים; אם הוא היה יוצא מהמסך למטה, צמוד מעליהם
+function placeSelBar() {
+  const bar = SELBAR;
+  if (!SEL) { if (bar.parentNode !== document.body) document.body.appendChild(bar); return; }
+  const sel = [...document.querySelectorAll('.item.sel')];
+  if (!sel.length) { bar.classList.add('floattop'); document.body.appendChild(bar); return; }
+  bar.classList.remove('floattop');
+  sel[sel.length - 1].after(bar);
+  let r = bar.getBoundingClientRect();
+  if (r.bottom > window.innerHeight - 6) { const t0 = sel[0].getBoundingClientRect().top; sel[0].before(bar); const d = sel[0].getBoundingClientRect().top - t0; if (d) window.scrollBy(0, d); }
+  r = bar.getBoundingClientRect();
+  if (r.top < 0 || r.bottom > window.innerHeight) bar.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+}
+const _renderBase = render;
+render = function () { document.body.appendChild(SELBAR); _renderBase.apply(this, arguments); placeSelBar(); };
 $('btnSel').onclick = () => { if (SEL) selStop(); else selStart(null); };
 $('selCancel').onclick = selStop;
 $('selDel').onclick = () => {
