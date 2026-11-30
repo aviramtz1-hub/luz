@@ -10,7 +10,7 @@
 <link rel="apple-touch-icon" href="icon-192.png">
 <meta name="theme-color" content="#1f6feb">
 <script>if('serviceWorker' in navigator) addEventListener('load',function(){navigator.serviceWorker.register('sw.js').catch(function(){});});</script>
-<meta name="luz-build" content="29.11 12:00">
+<meta name="luz-build" content="30.11 11:25">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -60,6 +60,17 @@
   .week h2 { font-size: 18px; margin: 0 0 8px; display: flex; gap: 8px; align-items: baseline; }
   .week h2 small { color: var(--muted); font-weight: 400; font-size: 14px; }
   .days { display: grid; grid-template-columns: 1fr; gap: 8px; }
+  @media (min-width: 1200px) {
+    .app { max-width: none; padding: 10px 28px 40px; }
+    #wclip { margin: 0 -28px; padding: 0 28px; }
+    .week { margin-bottom: 12px; }
+    .week h2 { font-size: 17px; margin-bottom: 5px; }
+    .day { min-height: 120px; padding: 7px 9px; }
+    .day-h b { font-size: 15px; }
+    .item { font-size: 15px; padding: 2px 4px; }
+    .input-card .hint { display: none; }
+    .input-card textarea { min-height: 46px; height: 46px; }
+  }
   @media (min-width: 900px) { .days { grid-template-columns: repeat(7, minmax(0, 1fr)); } }
   .day { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 8px 10px; min-height: 64px; }
   .day.today { background: var(--today); border-color: var(--accent); }
@@ -529,9 +540,12 @@ function render() {
   setTimeout(saveCache, 0);
   const start = windowStart(DATA.today);
   $('tabs').innerHTML = TAB_NAMES.map((n, i) => '<button class="tab' + (i === WEEK ? ' on' : '') + '" data-w="' + i + '">' + n + '<small><bdi dir="ltr">' + rangeLabel(addDays(start, i * 7)) + '</bdi></small></button>').join('');
-  document.getElementById('weeks').innerHTML = weekHtml(WEEK);
+  document.getElementById('weeks').innerHTML = weekHtml(WEEK) + (isWide() && WEEK < 3 ? weekHtml(WEEK + 1) : '');
   $('btnBday').hidden = !serverV4();
 }
+function isWide() { return window.innerWidth >= 1200; }
+let WIDE_LAST = isWide();
+window.addEventListener('resize', () => { const w = isWide(); if (w !== WIDE_LAST) { WIDE_LAST = w; if (DATA) render(); } });
 function serverV4() { return !!(DATA && Array.isArray(DATA.birthdays)); }
 function weekHtml(w) {
   const start = windowStart(DATA.today);
@@ -981,7 +995,7 @@ function settings() {
     '<b>מיקום המיקרופון</b><div class="opt"><button class="btn" id="sMicReset">החזרה לפינה</button></div>' +
     (pushSupported() ? '<b>התראות בטלפון הזה</b><div class="opt"><button class="btn" id="sPush">' + (pushOn() ? 'פעילות ✓ (שליחה מחדש)' : 'הפעלה') + '</button></div>' : '') +
     '<b>מי משתמש במכשיר</b><div class="opt"><button class="btn" id="sWho">' + esc(ME() || 'בחירה') + ' (החלפה)</button></div>' +
-    '<p class="note" style="text-align:center;margin:10px 0 0">גרסת האפליקציה: 29.11 12:00</p>' +
+    '<p class="note" style="text-align:center;margin:10px 0 0">גרסת האפליקציה: 30.11 11:25</p>' +
     '<div class="row"><button class="btn primary" id="sClose">סגירה</button></div>');
   dlg.querySelectorAll('[data-ms]').forEach(b => b.onclick = () => { try { localStorage.setItem('micSize', b.dataset.ms); } catch (e) {} applyMicSize(); settings(); });
   dlg.querySelectorAll('[data-pal]').forEach(b => b.onclick = () => { closeDlg(); choosePalette(b.dataset.pal); });
