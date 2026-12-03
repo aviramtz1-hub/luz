@@ -10,7 +10,7 @@
 <link rel="apple-touch-icon" href="icon-192.png">
 <meta name="theme-color" content="#1f6feb">
 <script>if('serviceWorker' in navigator) addEventListener('load',function(){navigator.serviceWorker.register('sw.js').catch(function(){});});</script>
-<meta name="luz-build" content="03.12 09:30">
+<meta name="luz-build" content="03.12 09:40">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -108,6 +108,12 @@
   .rm-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
   .rm-head label { display: inline-flex; align-items: center; gap: 5px; font-size: 15px; }
   .rm-head input[type=radio] { width: 18px; height: 18px; accent-color: var(--accent); }
+  .rm-sw { position: relative; width: 44px; height: 26px; flex: none; cursor: pointer; }
+  .rm-sw input { position: absolute; opacity: 0; width: 100%; height: 100%; margin: 0; cursor: pointer; }
+  .rm-sw i { position: absolute; inset: 0; border-radius: 13px; background: #c5cbd5; transition: background .15s; pointer-events: none; }
+  .rm-sw i::after { content: ""; position: absolute; top: 3px; right: 3px; width: 20px; height: 20px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px #0004; transition: right .15s; }
+  .rm-sw input:checked + i { background: var(--accent); }
+  .rm-sw input:checked + i::after { right: 21px; }
   .rm-opts { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-top: 8px; align-items: center; }
   details.ms { position: relative; margin-top: 2px; }
   details.ms > summary { list-style: none; cursor: pointer; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); font-size: 16px; color: var(--ink); min-height: 20px; }
@@ -710,7 +716,7 @@ function editRow(a, i) {
 }
 
 // ---------- תזכורת פר אירוע ----------
-function remindOn() { if (!serverV4()) return false; try { return localStorage.getItem('remindOn') !== '0'; } catch (e) { return true; } }
+function remindOn() { return serverV4(); }
 function mlabel(m) {
   if (m < 60) return m + ' דק׳';
   if (m % 60 === 0) { const h = m / 60; return h === 1 ? 'שעה' : h === 2 ? 'שעתיים' : h + ' שעות'; }
@@ -722,7 +728,7 @@ function remindHtml() {
   const std = [0, 30, 60].includes(RM_VAL) || (serverV5() && [-1, 1440, 2880].includes(RM_VAL));
   const opts = Array.from({ length: 96 }, (_, i) => (i + 1) * 15).map(m => '<option value="' + m + '"' + (!std && m === RM_VAL ? ' selected' : '') + '>' + mlabel(m) + '</option>').join('');
   return '<div class="remind"><div class="rm-head"><b>🔔 תזכורת לפני האירוע</b>' +
-    '<label><input type="radio" name="rm" value="0"' + (RM_VAL === 0 ? ' checked' : '') + '> ללא</label></div><div class="rm-opts">' +
+    '<label class="rm-sw"><input type="checkbox" id="rmSw"' + (RM_VAL !== 0 ? ' checked' : '') + '><i></i></label><input type="radio" name="rm" value="0" hidden' + (RM_VAL === 0 ? ' checked' : '') + '></div><div class="rm-opts" id="rmOpts"' + (RM_VAL === 0 ? ' hidden' : '') + '>' +
     '<label><input type="radio" name="rm" value="30"' + (RM_VAL === 30 ? ' checked' : '') + '> חצי שעה</label>' +
     '<label><input type="radio" name="rm" value="60"' + (RM_VAL === 60 ? ' checked' : '') + '> שעה</label>' +
     (serverV5() ? '<label><input type="radio" name="rm" value="-1"' + (RM_VAL === -1 ? ' checked' : '') + '> ערב לפני (22:00)</label>' +
@@ -731,6 +737,12 @@ function remindHtml() {
     '<label><input type="radio" name="rm" value="c"' + (!std ? ' checked' : '') + '> אחר <select id="rmSel">' + opts + '</select></label></div></div>';
 }
 function wireRemind() {
+  const sw = $('rmSw');
+  if (sw) sw.onchange = () => {
+    const o = $('rmOpts');
+    if (sw.checked) { const r = dlg.querySelector('input[name=rm][value="60"]'); if (r) r.checked = true; o.hidden = false; }
+    else { const r = dlg.querySelector('input[name=rm][value="0"]'); if (r) r.checked = true; o.hidden = true; }
+  };
   const sel = $('rmSel'); if (!sel) return;
   sel.onchange = () => { const c = dlg.querySelector('input[name=rm][value=c]'); if (c) c.checked = true; };
 }
@@ -1015,15 +1027,13 @@ function settings() {
     '<b>גודל המיקרופון</b><div class="opt">' + Object.keys(MIC_SIZES).map(k => '<button class="btn' + (MIC_SIZES[k] === cur ? ' on' : '') + '" data-ms="' + MIC_SIZES[k] + '">' + k + '</button>').join('') + '</div>' +
     '<b>צבעים</b><div class="opt pal">' + Object.keys(PALETTES).map(n => '<button class="sw' + (n === palName() ? ' on' : '') + '" data-pal="' + n + '" aria-label="' + n + '"><i style="background:' + PALETTES[n].accent + '"></i><span>' + n + '</span></button>').join('') + '</div>' +
     '<b>סגנון ההחלקה בין שבועות</b><div class="opt"><button class="btn' + (swipeFx() === 'blur' ? ' on' : '') + '" data-fx="blur">טשטוש</button><button class="btn' + (swipeFx() === 'carousel' ? ' on' : '') + '" data-fx="carousel">קרוסלה</button></div>' +
-    '<b>תזכורת לפני אירוע</b><div class="opt"><button class="btn' + (remindOn() ? ' on' : '') + '" data-rm="1">מופעלת</button><button class="btn' + (!remindOn() ? ' on' : '') + '" data-rm="0">כבויה</button></div><p class="note" style="margin:-8px 0 12px">כשמופעלת, בהוספת אירוע עם שעה אפשר לבחור תזכורת.</p>' +
     '<b>מיקום המיקרופון</b><div class="opt"><button class="btn" id="sMicReset">החזרה לפינה</button></div>' +
     (pushSupported() ? '<b>התראות בטלפון הזה</b><div class="opt"><button class="btn" id="sPush">' + (pushOn() ? 'פעילות ✓ (שליחה מחדש)' : 'הפעלה') + '</button></div>' : '') +
     '<b>מי משתמש במכשיר</b><div class="opt"><button class="btn" id="sWho">' + esc(ME() || 'בחירה') + ' (החלפה)</button></div>' +
-    '<p class="note" style="text-align:center;margin:10px 0 0">גרסת האפליקציה: 03.12 09:30</p>' +
+    '<p class="note" style="text-align:center;margin:10px 0 0">גרסת האפליקציה: 03.12 09:40</p>' +
     '<div class="row"><button class="btn primary" id="sClose">סגירה</button></div>');
   dlg.querySelectorAll('[data-ms]').forEach(b => b.onclick = () => { try { localStorage.setItem('micSize', b.dataset.ms); } catch (e) {} applyMicSize(); settings(); });
   dlg.querySelectorAll('[data-pal]').forEach(b => b.onclick = () => { closeDlg(); choosePalette(b.dataset.pal); });
-  dlg.querySelectorAll('[data-rm]').forEach(b => b.onclick = () => { try { localStorage.setItem('remindOn', b.dataset.rm); } catch (e) {} settings(); });
   dlg.querySelectorAll('[data-fx]').forEach(b => b.onclick = () => { try { localStorage.setItem('swipeFx', b.dataset.fx); } catch (e) {} settings(); });
   $('sMicReset').onclick = () => { try { localStorage.removeItem('micPos'); } catch (e) {} const m = $('mic'); m.style.left = m.style.top = m.style.right = m.style.bottom = ''; };
   $('sWho').onclick = () => askWho(false);
