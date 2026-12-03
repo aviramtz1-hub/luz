@@ -10,7 +10,7 @@
 <link rel="apple-touch-icon" href="icon-192.png">
 <meta name="theme-color" content="#1f6feb">
 <script>if('serviceWorker' in navigator) addEventListener('load',function(){navigator.serviceWorker.register('sw.js').catch(function(){});});</script>
-<meta name="luz-build" content="03.12 07:23">
+<meta name="luz-build" content="03.12 07:24">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -1014,7 +1014,7 @@ function settings() {
     '<b>מיקום המיקרופון</b><div class="opt"><button class="btn" id="sMicReset">החזרה לפינה</button></div>' +
     (pushSupported() ? '<b>התראות בטלפון הזה</b><div class="opt"><button class="btn" id="sPush">' + (pushOn() ? 'פעילות ✓ (שליחה מחדש)' : 'הפעלה') + '</button></div>' : '') +
     '<b>מי משתמש במכשיר</b><div class="opt"><button class="btn" id="sWho">' + esc(ME() || 'בחירה') + ' (החלפה)</button></div>' +
-    '<p class="note" style="text-align:center;margin:10px 0 0">גרסת האפליקציה: 03.12 07:23</p>' +
+    '<p class="note" style="text-align:center;margin:10px 0 0">גרסת האפליקציה: 03.12 07:24</p>' +
     '<div class="row"><button class="btn primary" id="sClose">סגירה</button></div>');
   dlg.querySelectorAll('[data-ms]').forEach(b => b.onclick = () => { try { localStorage.setItem('micSize', b.dataset.ms); } catch (e) {} applyMicSize(); settings(); });
   dlg.querySelectorAll('[data-pal]').forEach(b => b.onclick = () => { closeDlg(); choosePalette(b.dataset.pal); });
@@ -1233,10 +1233,10 @@ function srTok(t, d) {
   return best;
 }
 const SR_DATEW = { 'היום': [0, 0], 'מחר': [1, 1], 'מחרתיים': [2, 2], 'השבוע': [0, 6], 'שבוע הבא': [7, 13], 'שבוע': [0, 6] };
-function srRun(q) {
+function srRun(q, back) {
   const vs = srVariants(q).filter(v => v.t); if (!vs.length) return { rows: [], note: '' };
   const today = DATA.today, short = d => +d.slice(8) + '.' + +d.slice(5, 7);
-  const all = DATA.items.concat(SR_HIST).filter(i => (i.type || 'oneoff') === 'oneoff');
+  const all = (back ? DATA.items.concat(SR_HIST) : DATA.items.filter(i => i.date >= today)).filter(i => (i.type || 'oneoff') === 'oneoff');
   const seenId = new Set(), docs = [];
   all.forEach(i => { if (seenId.has(i.id)) return; seenId.add(i.id); docs.push({ k: 'one', i, date: i.date, f: [i.title, i.person, [i.time, DAYS[dow(i.date)], 'יום ' + DAYS[dow(i.date)], short(i.date)].join(' ')] }); });
   DATA.recurring.forEach(r => docs.push({ k: 'rec', i: r, date: '', f: [r.title, r.person, [r.time, 'יום ' + DAYS[r.weekday], DAYS[r.weekday], 'קבוע כל שבוע'].join(' ')] }));
@@ -1265,20 +1265,21 @@ function srRun(q) {
   });
   return { rows: best.slice(0, 40), note, partial, more: Math.max(0, best.length - 40) };
 }
-let SR_HIST = [], SR_HIST_TRIED = false;
+let SR_HIST = [], SR_HIST_TRIED = false, SR_HIST_ERR = false;
 function srLoadHist(cb) {
   if (SR_HIST_TRIED) return; SR_HIST_TRIED = true;
-  try { call1('getHistory', []).then(r => { if (r && Array.isArray(r.items)) { SR_HIST = r.items; cb && cb(); } }).catch(() => {}); } catch (e) {}
+  try { call1('getHistory', []).then(r => { if (r && Array.isArray(r.items)) { SR_HIST = r.items; } else SR_HIST_ERR = true; cb && cb(); }).catch(() => { SR_HIST_ERR = true; SR_HIST_TRIED = false; cb && cb(); }); } catch (e) { SR_HIST_ERR = true; SR_HIST_TRIED = false; }
 }
 function openSearch() {
-  openDlg('<h3>חיפוש</h3><div class="form"><label><input id="sQ" type="search" placeholder="שם, שעה, חלק ממילה…" autocomplete="off"></label></div><div id="sRes" class="rec-list"></div><div class="row"><button class="btn primary" id="sClose">סגירה</button></div>');
+  openDlg('<h3>חיפוש</h3><div class="form"><label><input id="sQ" type="search" placeholder="שם, שעה, חלק ממילה…" autocomplete="off"></label></div><label class="sr-back" style="display:flex;align-items:center;gap:8px;margin:6px 0;font-size:15px"><input type="checkbox" id="sBack"> לחפש גם אחורה בזמן</label><div id="sRes" class="rec-list"></div><div class="row"><button class="btn primary" id="sClose">סגירה</button></div>');
   $('sClose').onclick = closeDlg;
   const upd = () => {
     const q = $('sQ').value.trim(), box = $('sRes');
     if (!q) { box.innerHTML = '<p class="note">אפשר לכתוב גם חלק ממילה, וגם בטעות במקלדת אנגלית.</p>'; return; }
-    const r = srRun(q);
-    if (!r.rows.length) { box.innerHTML = '<p class="note">לא נמצא כלום.</p>'; return; }
-    box.innerHTML = (r.note ? '<p class="note">הבנתי: <b>' + esc(r.note) + '</b></p>' : '') + (r.partial ? '<p class="note">לא נמצא בדיוק. אלה התוצאות הקרובות ביותר:</p>' : '') + r.rows.map(({ d }, ix) => {
+    const r = srRun(q, $('sBack').checked);
+    const histNote = $('sBack').checked && SR_HIST_ERR ? '<p class="note">החיפוש אחורה רחוק עדיין לא פעיל בשרת (צריך את העדכון). מוצג עד שבועיים אחורה.</p>' : '';
+    if (!r.rows.length) { box.innerHTML = histNote + '<p class="note">לא נמצא כלום' + ($('sBack').checked ? '' : '. אפשר לסמן "לחפש גם אחורה"') + '.</p>'; return; }
+    box.innerHTML = histNote + (r.note ? '<p class="note">הבנתי: <b>' + esc(r.note) + '</b></p>' : '') + (r.partial ? '<p class="note">לא נמצא בדיוק. אלה התוצאות הקרובות ביותר:</p>' : '') + r.rows.map(({ d }, ix) => {
       const i = d.i;
       if (d.k === 'bd') return '<div class="rec-line"><span>🎂 <b>' + esc(i.name) + '</b></span><small>' + i.day + ' ב' + MONTHS[i.month - 1] + '</small></div>';
       if (d.k === 'rec') return '<div class="rec-line"><span>' + (i.person ? '<b>' + esc(i.person) + '</b> ' : '') + esc(i.title) + (i.time ? ' · <bdi dir="ltr">' + esc(i.time) + '</bdi>' : '') + '</span><small>קבוע · יום ' + DAYS[i.weekday] + '</small></div>';
@@ -1286,7 +1287,8 @@ function openSearch() {
     }).join('') + (r.more ? '<p class="note">ועוד ' + r.more + ' תוצאות, כדאי לדייק.</p>' : '');
     box.querySelectorAll('.sr-go').forEach(el => el.onclick = () => showDay(el.dataset.d, ''));
   };
-  $('sQ').addEventListener('input', upd); upd(); srLoadHist(() => { if (dlg.open && $('sQ') && $('sQ').value.trim()) upd(); }); setTimeout(() => $('sQ').focus(), 50);
+  $('sQ').addEventListener('input', upd); upd();
+  $('sBack').onchange = () => { if ($('sBack').checked) srLoadHist(() => { if (dlg.open && $('sQ')) upd(); }); upd(); }; setTimeout(() => $('sQ').focus(), 50);
 }
 $('btnFind').onclick = openSearch;
 
