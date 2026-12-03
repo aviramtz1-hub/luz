@@ -10,7 +10,7 @@
 <link rel="apple-touch-icon" href="icon-192.png">
 <meta name="theme-color" content="#1f6feb">
 <script>if('serviceWorker' in navigator) addEventListener('load',function(){navigator.serviceWorker.register('sw.js').catch(function(){});});</script>
-<meta name="luz-build" content="03.12 09:27">
+<meta name="luz-build" content="03.12 09:30">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -193,7 +193,11 @@
   .tp-chip.on { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
   .tp-chip.dim { opacity: .5; }
   .tp-cust { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
-  .tp-one { width: 110px; box-sizing: border-box; text-align: center; font-size: 20px; padding: 9px 8px; border: 1px solid var(--line); border-radius: 12px; direction: ltr; font-variant-numeric: tabular-nums; }
+  .tp-row1 { display: flex; align-items: center; gap: 12px; margin: 6px 0; }
+  .tp-cell { display: flex; align-items: center; gap: 6px; }
+  .tp-cell > .tp-t { font-size: 15px; white-space: nowrap; }
+  .tp-one::placeholder { letter-spacing: 0; color: #b5bac3; }
+  .tp-one { width: 84px; font-size: 18px !important; padding: 8px 4px !important; box-sizing: border-box; text-align: center; font-size: 20px; padding: 9px 8px; border: 1px solid var(--line); border-radius: 12px; direction: ltr; font-variant-numeric: tabular-nums; }
   .tp-err { color: var(--warn); font-size: 13px; margin-top: 4px; }
   .mg-opt { display: flex; gap: 8px; align-items: center; border: 1px solid var(--line); border-radius: 10px; padding: 7px 9px; margin: 4px 0; font-size: 15px; }
   .mg-opt input[type=text], .mg-opt input:not([type]) { flex: 1; min-width: 0; font: inherit; padding: 4px 6px; border: 1px solid var(--line); border-radius: 6px; }
@@ -1015,7 +1019,7 @@ function settings() {
     '<b>מיקום המיקרופון</b><div class="opt"><button class="btn" id="sMicReset">החזרה לפינה</button></div>' +
     (pushSupported() ? '<b>התראות בטלפון הזה</b><div class="opt"><button class="btn" id="sPush">' + (pushOn() ? 'פעילות ✓ (שליחה מחדש)' : 'הפעלה') + '</button></div>' : '') +
     '<b>מי משתמש במכשיר</b><div class="opt"><button class="btn" id="sWho">' + esc(ME() || 'בחירה') + ' (החלפה)</button></div>' +
-    '<p class="note" style="text-align:center;margin:10px 0 0">גרסת האפליקציה: 03.12 09:27</p>' +
+    '<p class="note" style="text-align:center;margin:10px 0 0">גרסת האפליקציה: 03.12 09:30</p>' +
     '<div class="row"><button class="btn primary" id="sClose">סגירה</button></div>');
   dlg.querySelectorAll('[data-ms]').forEach(b => b.onclick = () => { try { localStorage.setItem('micSize', b.dataset.ms); } catch (e) {} applyMicSize(); settings(); });
   dlg.querySelectorAll('[data-pal]').forEach(b => b.onclick = () => { closeDlg(); choosePalette(b.dataset.pal); });
@@ -1370,9 +1374,10 @@ function tpFmt(v) { return v && v[0] !== '' ? String(v[0]).padStart(2, '0') + ':
 function timePicker(val) {
   const p = tpParse(val), legacy = val && !p;
   const a = p ? p.a : ['', ''], b = p && p.b ? p.b : ['', ''];
-  const row = (t, id, v) => '<div class="tp-row"><span class="tp-t">' + t + '</span><input class="tp-one" id="' + id + 'T" inputmode="numeric" placeholder="--:--" maxlength="5" autocomplete="off" value="' + tpFmt(v) + '"><button type="button" class="tp-x" data-clr="' + id + '" aria-label="ניקוי">✕</button>' +
+  const row = (t, id, v) => '<div class="tp-cell"><span class="tp-t">' + t + '</span><input class="tp-one" id="' + id + 'T" inputmode="numeric" placeholder="__:__" maxlength="5" autocomplete="off" value="' + tpFmt(v) + '">' +
     '<input type="hidden" id="' + id + 'H" value="' + (v[0] === '' ? '' : String(v[0]).padStart(2, '0')) + '"><input type="hidden" id="' + id + 'M" value="' + (v[0] === '' ? '' : String(v[1] || '00').padStart(2, '0')) + '"></div>';
-  return '<div class="tp" id="tpBox"><div class="tp-lab">שעה (לא חובה)</div>' + row('משעה', 'tf', a) + row('עד שעה', 'tt', b) +
+  return '<div class="tp" id="tpBox"><div class="tp-lab">שעה (לא חובה)</div><div class="tp-row1">' + row('משעה', 'tf', a) + row('עד שעה', 'tt', b) +
+    '<button type="button" class="tp-x" data-clr="tf" aria-label="ניקוי השעה">\u2715</button></div>' +
     '<input type="hidden" id="tpLegacy" value="' + (legacy ? esc(val) : '') + '"><div class="tp-err" id="tpErr" hidden></div></div>';
 }
 // ParsE typed text into [h, m] or null when empty, false when invalid
