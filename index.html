@@ -10,7 +10,7 @@
 <link rel="apple-touch-icon" href="icon-192.png">
 <meta name="theme-color" content="#1f6feb">
 <script>if('serviceWorker' in navigator) addEventListener('load',function(){navigator.serviceWorker.register('sw.js').catch(function(){});});</script>
-<meta name="luz-build" content="03.12 07:24">
+<meta name="luz-build" content="03.12 07:26">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -179,7 +179,7 @@
   .tp { margin: 6px 0; }
   .tp-lab { font-size: 14px; color: var(--muted); margin-bottom: 4px; }
   .tp-row { display: flex; align-items: center; gap: 10px; margin: 6px 0; }
-  .tp-row > .tp-t { width: 62px; font-size: 15px; }
+  .tp-row > .tp-t { width: 70px; font-size: 15px; white-space: nowrap; }
   .tp-g { display: flex; align-items: center; gap: 3px; direction: ltr; }
   .tp-g .tp-n { width: 46px; box-sizing: border-box; text-align: center; font-size: 19px; padding: 8px 0; border: 1px solid var(--line); border-radius: 10px; font-variant-numeric: tabular-nums; }
   .tp-col { display: flex; align-items: center; gap: 2px; }
@@ -193,6 +193,7 @@
   .tp-chip.on { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
   .tp-chip.dim { opacity: .5; }
   .tp-cust { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
+  .tp-one { width: 110px; box-sizing: border-box; text-align: center; font-size: 20px; padding: 9px 8px; border: 1px solid var(--line); border-radius: 12px; direction: ltr; font-variant-numeric: tabular-nums; }
   .tp-err { color: var(--warn); font-size: 13px; margin-top: 4px; }
   .mg-opt { display: flex; gap: 8px; align-items: center; border: 1px solid var(--line); border-radius: 10px; padding: 7px 9px; margin: 4px 0; font-size: 15px; }
   .mg-opt input[type=text], .mg-opt input:not([type]) { flex: 1; min-width: 0; font: inherit; padding: 4px 6px; border: 1px solid var(--line); border-radius: 6px; }
@@ -1014,7 +1015,7 @@ function settings() {
     '<b>מיקום המיקרופון</b><div class="opt"><button class="btn" id="sMicReset">החזרה לפינה</button></div>' +
     (pushSupported() ? '<b>התראות בטלפון הזה</b><div class="opt"><button class="btn" id="sPush">' + (pushOn() ? 'פעילות ✓ (שליחה מחדש)' : 'הפעלה') + '</button></div>' : '') +
     '<b>מי משתמש במכשיר</b><div class="opt"><button class="btn" id="sWho">' + esc(ME() || 'בחירה') + ' (החלפה)</button></div>' +
-    '<p class="note" style="text-align:center;margin:10px 0 0">גרסת האפליקציה: 03.12 07:24</p>' +
+    '<p class="note" style="text-align:center;margin:10px 0 0">גרסת האפליקציה: 03.12 07:26</p>' +
     '<div class="row"><button class="btn primary" id="sClose">סגירה</button></div>');
   dlg.querySelectorAll('[data-ms]').forEach(b => b.onclick = () => { try { localStorage.setItem('micSize', b.dataset.ms); } catch (e) {} applyMicSize(); settings(); });
   dlg.querySelectorAll('[data-pal]').forEach(b => b.onclick = () => { closeDlg(); choosePalette(b.dataset.pal); });
@@ -1362,58 +1363,49 @@ function tpParse(t) {
   const m = String(t || '').match(/^\s*(\d{1,2}):(\d{2})\s*(?:[-–]\s*(\d{1,2}):(\d{2}))?\s*$/);
   return m ? { a: [m[1], m[2]], b: m[3] !== undefined ? [m[3], m[4]] : null } : null;
 }
-function tpPart(id, kind, v) {
-  const pad = x => x === '' || x === undefined || x === null ? '' : String(x).padStart(2, '0');
-  return '<div class="tp-col"><button type="button" data-tp="' + id + '" data-d="-1" aria-label="פחות">\u2212</button><input class="tp-n" id="' + id + '" data-k="' + kind + '" inputmode="numeric" maxlength="2" placeholder="--" value="' + pad(v) + '" autocomplete="off"><button type="button" data-tp="' + id + '" data-d="1" aria-label="יותר">+</button></div>';
-}
+function tpFmt(v) { return v && v[0] !== '' ? String(v[0]).padStart(2, '0') + ':' + String(v[1] === '' || v[1] === undefined ? '00' : v[1]).padStart(2, '0') : ''; }
 function timePicker(val) {
   const p = tpParse(val), legacy = val && !p;
   const a = p ? p.a : ['', ''], b = p && p.b ? p.b : ['', ''];
-  const FROM = ['08:00', '16:00', '17:00', '18:00', '19:00'], TO = [['+30 דק׳', 30], ['+45 דק׳', 45], ['+שעה', 60]];
-  const grp = (ids, h, m) => '<div class="tp-cust" hidden><div class="tp-g">' + tpPart(ids[0], 'h', h) + '<span class="tp-sep">:</span>' + tpPart(ids[1], 'm', m) + '</div></div>';
-  return '<div class="tp" id="tpBox"><div class="tp-lab">שעה (לא חובה)</div>' +
-    '<div class="tp-r2" data-row="f"><span class="tp-t">משעה</span><div class="tp-chips">' + FROM.map(t => '<button type="button" class="tp-chip" data-cf="' + t + '">' + t + '</button>').join('') + '<button type="button" class="tp-chip" data-other="f">אחר…</button></div>' + grp(['tfH', 'tfM'], a[0], a[1]) + '</div>' +
-    '<div class="tp-r2" data-row="t"><span class="tp-t">עד שעה</span><div class="tp-chips">' + TO.map(t => '<button type="button" class="tp-chip" data-ct="' + t[1] + '">' + t[0] + '</button>').join('') + '<button type="button" class="tp-chip" data-other="t">אחר…</button></div>' + grp(['ttH', 'ttM'], b[0], b[1]) + '</div>' +
+  const row = (t, id, v) => '<div class="tp-row"><span class="tp-t">' + t + '</span><input class="tp-one" id="' + id + 'T" inputmode="numeric" placeholder="--:--" maxlength="5" autocomplete="off" value="' + tpFmt(v) + '"><button type="button" class="tp-x" data-clr="' + id + '" aria-label="ניקוי">✕</button>' +
+    '<input type="hidden" id="' + id + 'H" value="' + (v[0] === '' ? '' : String(v[0]).padStart(2, '0')) + '"><input type="hidden" id="' + id + 'M" value="' + (v[0] === '' ? '' : String(v[1] || '00').padStart(2, '0')) + '"></div>';
+  return '<div class="tp" id="tpBox"><div class="tp-lab">שעה (לא חובה)</div>' + row('משעה', 'tf', a) + row('עד שעה', 'tt', b) +
     '<input type="hidden" id="tpLegacy" value="' + (legacy ? esc(val) : '') + '"><div class="tp-err" id="tpErr" hidden></div></div>';
 }
-function tpVal(h, m) { const a = $(h).value, b = $(m).value; return a === '' ? null : parseInt(a, 10) * 60 + (b === '' ? 0 : parseInt(b, 10)); }
-function tpSet(h, m, mins) { if (mins === null) { $(h).value = ''; $(m).value = ''; return; } mins = ((mins % 1440) + 1440) % 1440; $(h).value = String(Math.floor(mins / 60)).padStart(2, '0'); $(m).value = String(mins % 60).padStart(2, '0'); }
-function tpRefresh() {
-  const box = $('tpBox'); if (!box) return;
-  const f = tpVal('tfH', 'tfM'), t = tpVal('ttH', 'ttM');
-  let fm = false, tm = false;
-  box.querySelectorAll('[data-cf]').forEach(b => { const [hh, mm] = b.dataset.cf.split(':'); const on = f === +hh * 60 + +mm; if (on) fm = true; b.classList.toggle('on', on); });
-  box.querySelectorAll('[data-ct]').forEach(b => { const on = f !== null && t !== null && ((f + +b.dataset.ct) % 1440) === t; if (on) tm = true; b.classList.toggle('on', on); b.classList.toggle('dim', f === null); });
-  const rf = box.querySelector('[data-row=f]'), rt = box.querySelector('[data-row=t]');
-  if (f !== null && !fm) rf.dataset.open = '1'; if (t !== null && !tm) rt.dataset.open = '1';
-  [[rf, 'f'], [rt, 't']].forEach(([r, k]) => { const o = !!r.dataset.open; r.querySelector('.tp-cust').hidden = !o; r.querySelector('[data-other]').classList.toggle('on', o); });
+// ParsE typed text into [h, m] or null when empty, false when invalid
+function tpRead(txt, final) {
+  const raw = String(txt || '').trim(); if (!raw) return null;
+  let h, m;
+  if (/[:.]/.test(raw)) { const q = raw.split(/[:.]/); h = q[0]; m = (q[1] || '').slice(0, 2); }
+  else { const d = raw.replace(/\D/g, '').slice(0, 4); const hl = d.length <= 2 ? d.length : (+d[0] >= 3 ? 1 : 2); h = d.slice(0, hl); m = d.slice(hl); }
+  if (h === '' || !/^\d+$/.test(h)) return false;
+  if (m !== '' && !/^\d+$/.test(m)) return false;
+  if (+h > 23 || (m !== '' && +m > 59)) return false;
+  if (m.length === 1 && final) m = m + '0';
+  return [h.padStart(2, '0'), m === '' ? '00' : m.padStart(2, '0')];
 }
-function tpStep(el, d) {
-  const h = el.dataset.k === 'h', max = h ? 23 : 59, step = h ? 1 : 5;
-  let v = el.value === '' ? (d > 0 ? -step : max + 1) : parseInt(el.value, 10);
-  if (el.value === '' && el.id === 'ttH' && $('tfH') && $('tfH').value !== '') v = parseInt($('tfH').value, 10) - (d > 0 ? step : -step);
-  if (!h && el.value !== '') v = d > 0 ? Math.floor(v / 5) * 5 : Math.ceil(v / 5) * 5;
-  v += d * step; if (v > max) v = 0; if (v < 0) v = h ? max : 55;
-  el.value = String(v).padStart(2, '0');
-  if (h) { const m = $(el.id === 'tfH' ? 'tfM' : 'ttM'); if (m && m.value === '') m.value = '00'; }
+function tpLive(txt) {
+  const d = String(txt).replace(/\D/g, '').slice(0, 4);
+  const hl = d.length <= 2 ? d.length : (+d[0] >= 3 ? 1 : 2);
+  return d.length > 2 || (d.length === 2 && +d < 24) ? d.slice(0, hl) + ':' + d.slice(hl) : d;
 }
 function wireTimePicker() {
   const box = $('tpBox'); if (!box) return;
-  box.querySelectorAll('.tp-n').forEach(el => {
-    el.addEventListener('input', () => { el.value = el.value.replace(/\D/g, '').slice(0, 2); const max = el.dataset.k === 'h' ? 23 : 59; if (el.value && +el.value > max) el.value = String(max); if (el.value.length === 2 && el.dataset.k === 'h') { const nx = $(el.id === 'tfH' ? 'tfM' : 'ttM'); if (nx) { nx.focus(); nx.select(); } } $('tpLegacy').value = ''; });
-    el.addEventListener('blur', () => { if (el.value.length === 1) el.value = '0' + el.value; if (el.dataset.k === 'h' && el.value !== '') { const m = $(el.id === 'tfH' ? 'tfM' : 'ttM'); if (m && m.value === '') m.value = '00'; } });
+  const sync = (id, final) => {
+    const el = $(id + 'T'), r = tpRead(el.value, final);
+    if (r === null) { $(id + 'H').value = ''; $(id + 'M').value = ''; $('tpErr').hidden = true; return; }
+    if (r === false) { $(id + 'H').value = ''; $(id + 'M').value = ''; if (final) { $('tpErr').hidden = false; $('tpErr').textContent = 'שעה לא תקינה. למשל 17:30.'; } return; }
+    $(id + 'H').value = r[0]; $(id + 'M').value = r[1]; $('tpErr').hidden = true;
+    if (final) el.value = r[0] + ':' + r[1];
+  };
+  ['tf', 'tt'].forEach(id => {
+    const el = $(id + 'T');
+    el.addEventListener('input', () => { if (/[:.]/.test(el.value)) { el.value = el.value.replace(/[^\d:.]/g, '').replace('.', ':'); } else el.value = tpLive(el.value); $('tpLegacy').value = ''; sync(id, false); });
+    el.addEventListener('blur', () => sync(id, true));
     el.addEventListener('focus', () => el.select());
-    el.addEventListener('keydown', e => { if (e.key === 'ArrowUp' || e.key === 'ArrowDown') { e.preventDefault(); tpStep(el, e.key === 'ArrowUp' ? 1 : -1); $('tpLegacy').value = ''; } });
-    el.addEventListener('wheel', e => { if (document.activeElement === el) { e.preventDefault(); tpStep(el, e.deltaY < 0 ? 1 : -1); $('tpLegacy').value = ''; } }, { passive: false });
+    el.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); sync(id, true); } });
   });
-  box.querySelectorAll('[data-tp]').forEach(b => b.onclick = () => { tpStep($(b.dataset.tp), +b.dataset.d); $('tpLegacy').value = ''; });
-  const after = () => { $('tpLegacy').value = ''; $('tpErr').hidden = true; setTimeout(tpRefresh, 0); };
-  box.querySelectorAll('.tp-n').forEach(el => ['input', 'blur'].forEach(ev => el.addEventListener(ev, () => setTimeout(tpRefresh, 0))));
-  box.addEventListener('click', e => { if (e.target.closest('[data-tp]')) setTimeout(tpRefresh, 0); });
-  box.querySelectorAll('[data-cf]').forEach(b => b.onclick = () => { const [hh, mm] = b.dataset.cf.split(':'); const v = +hh * 60 + +mm; const same = tpVal('tfH', 'tfM') === v; if (same) { tpSet('tfH', 'tfM', null); tpSet('ttH', 'ttM', null); } else tpSet('tfH', 'tfM', v); delete box.querySelector('[data-row=f]').dataset.open; after(); });
-  box.querySelectorAll('[data-ct]').forEach(b => b.onclick = () => { const f = tpVal('tfH', 'tfM'); if (f === null) { $('tpErr').hidden = false; $('tpErr').textContent = 'קודם בוחרים שעת התחלה (משעה).'; return; } const v = (f + +b.dataset.ct) % 1440; const same = tpVal('ttH', 'ttM') === v; tpSet('ttH', 'ttM', same ? null : f + +b.dataset.ct); delete box.querySelector('[data-row=t]').dataset.open; after(); });
-  box.querySelectorAll('[data-other]').forEach(b => b.onclick = () => { const r = b.closest('.tp-r2'); if (r.dataset.open) { delete r.dataset.open; tpSet(b.dataset.other === 'f' ? 'tfH' : 'ttH', b.dataset.other === 'f' ? 'tfM' : 'ttM', null); if (b.dataset.other === 'f') tpSet('ttH', 'ttM', null); } else { r.dataset.open = '1'; } after(); if (r.dataset.open) setTimeout(() => { const i = $(b.dataset.other === 'f' ? 'tfH' : 'ttH'); if (i) i.focus(); }, 0); });
-  tpRefresh();
+  box.querySelectorAll('[data-clr]').forEach(b => b.onclick = () => { const id = b.dataset.clr; ['T', 'H', 'M'].forEach(x => { $(id + x).value = ''; }); if (id === 'tf') ['T', 'H', 'M'].forEach(x => { $('tt' + x).value = ''; }); $('tpLegacy').value = ''; $('tpErr').hidden = true; });
 }
 // מחזיר { time, err }
 function readTimePicker() {
