@@ -10,7 +10,7 @@
 <link rel="apple-touch-icon" href="icon-192.png">
 <meta name="theme-color" content="#1f6feb">
 <script>if('serviceWorker' in navigator) addEventListener('load',function(){navigator.serviceWorker.register('sw.js').catch(function(){});});</script>
-<meta name="luz-build" content="03.12 07:26">
+<meta name="luz-build" content="03.12 09:27">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -1015,7 +1015,7 @@ function settings() {
     '<b>מיקום המיקרופון</b><div class="opt"><button class="btn" id="sMicReset">החזרה לפינה</button></div>' +
     (pushSupported() ? '<b>התראות בטלפון הזה</b><div class="opt"><button class="btn" id="sPush">' + (pushOn() ? 'פעילות ✓ (שליחה מחדש)' : 'הפעלה') + '</button></div>' : '') +
     '<b>מי משתמש במכשיר</b><div class="opt"><button class="btn" id="sWho">' + esc(ME() || 'בחירה') + ' (החלפה)</button></div>' +
-    '<p class="note" style="text-align:center;margin:10px 0 0">גרסת האפליקציה: 03.12 07:26</p>' +
+    '<p class="note" style="text-align:center;margin:10px 0 0">גרסת האפליקציה: 03.12 09:27</p>' +
     '<div class="row"><button class="btn primary" id="sClose">סגירה</button></div>');
   dlg.querySelectorAll('[data-ms]').forEach(b => b.onclick = () => { try { localStorage.setItem('micSize', b.dataset.ms); } catch (e) {} applyMicSize(); settings(); });
   dlg.querySelectorAll('[data-pal]').forEach(b => b.onclick = () => { closeDlg(); choosePalette(b.dataset.pal); });
@@ -1227,11 +1227,11 @@ function srTok(t, d) {
     const a = where(d.tw, x), p = where(d.pw, x), o = where(d.ow, x);
     best = Math.max(best, a * 5, p * 3.5, o * 2.5);
   }
-  if (best) return best;
+  if (best) return [best, 0];
   for (const x of forms) for (const y of srSyn(x)) { const a = where(d.tw, y) || where(d.pw, y); if (a) best = Math.max(best, 1.6); }
-  if (best) return best;
+  if (best) return [best, 1];
   for (const x of forms) if (x.length >= 3) for (const w of d.tw.concat(d.pw)) { if (srLev1(x, w) || (x.length >= 4 && srLev1(x, w.slice(0, x.length)))) best = Math.max(best, x.length >= 4 ? 1.2 : 0.6); }
-  return best;
+  return [best, 1];
 }
 const SR_DATEW = { 'היום': [0, 0], 'מחר': [1, 1], 'מחרתיים': [2, 2], 'השבוע': [0, 6], 'שבוע הבא': [7, 13], 'שבוע': [0, 6] };
 function srRun(q, back) {
@@ -1251,10 +1251,10 @@ function srRun(q, back) {
     let toks = txt.split(' ').filter(Boolean); const tk2 = toks.filter(x => ['יום', 'של', 'את', 'עם', 'על', 'ב', 'ל'].indexOf(x) < 0); if (tk2.length) toks = tk2;
     let pool = docs;
     if (rng) { const a = dayN(rng[0]), b = dayN(rng[1]); const wd = new Set(); for (let n = rng[0]; n <= rng[1]; n++) wd.add(dow(dayN(n))); pool = docs.filter(d => d.k === 'one' ? d.date >= a && d.date <= b : d.k === 'rec' ? wd.has(d.i.weekday) : false); }
-    let rows = pool.map(d => { const sc = toks.map(t => srTok(t, d)); return { d, sc, all: sc.every(x => x > 0), sum: sc.reduce((a, b) => a + b, 0) }; });
-    let hit = rows.filter(r => r.all).map(r => ({ d: r.d, sc: toks.length ? r.sum : 1 }));
+    let rows = pool.map(d => { const tr = toks.map(t => srTok(t, d)), sc = tr.map(x => x[0]); return { d, sc, soft: tr.some(x => x[0] > 0 && x[1]), all: sc.every(x => x > 0), sum: sc.reduce((a, b) => a + b, 0) }; });
+    let hit = rows.filter(r => r.all).map(r => ({ d: r.d, soft: r.soft, sc: toks.length ? r.sum : 1 }));
     let part = false;
-    if (!hit.length && toks.length > 1) { hit = rows.filter(r => r.sum > 0 && r.sc.filter(x => x > 0).length >= Math.ceil(toks.length / 2)).map(r => ({ d: r.d, sc: r.sum * 0.5 })); part = hit.length > 0; }
+    if (!hit.length && toks.length > 1) { hit = rows.filter(r => r.sum > 0 && r.sc.filter(x => x > 0).length >= Math.ceil(toks.length / 2)).map(r => ({ d: r.d, soft: true, sc: r.sum * 0.5 })); part = hit.length > 0; }
     if (hit.length) { best = hit; note = v.note; partial = part; break; }
   }
   best.sort((a, b) => {
@@ -1264,7 +1264,8 @@ function srRun(q, back) {
     if (ua !== ub) return ua - ub;
     return ua ? (a.d.date < b.d.date ? 1 : -1) : ((a.d.date || 'z') < (b.d.date || 'z') ? -1 : 1);
   });
-  return { rows: best.slice(0, 40), note, partial, more: Math.max(0, best.length - 40) };
+  const nat = best.filter(r => !r.soft), soft = best.filter(r => r.soft);
+  return { rows: nat.slice(0, 40), soft: soft.slice(0, 15), note, partial, more: Math.max(0, nat.length - 40) };
 }
 let SR_HIST = [], SR_HIST_TRIED = false, SR_HIST_ERR = false;
 function srLoadHist(cb) {
@@ -1279,13 +1280,15 @@ function openSearch() {
     if (!q) { box.innerHTML = '<p class="note">אפשר לכתוב גם חלק ממילה, וגם בטעות במקלדת אנגלית.</p>'; return; }
     const r = srRun(q, $('sBack').checked);
     const histNote = $('sBack').checked && SR_HIST_ERR ? '<p class="note">החיפוש אחורה רחוק עדיין לא פעיל בשרת (צריך את העדכון). מוצג עד שבועיים אחורה.</p>' : '';
-    if (!r.rows.length) { box.innerHTML = histNote + '<p class="note">לא נמצא כלום' + ($('sBack').checked ? '' : '. אפשר לסמן "לחפש גם אחורה"') + '.</p>'; return; }
-    box.innerHTML = histNote + (r.note ? '<p class="note">הבנתי: <b>' + esc(r.note) + '</b></p>' : '') + (r.partial ? '<p class="note">לא נמצא בדיוק. אלה התוצאות הקרובות ביותר:</p>' : '') + r.rows.map(({ d }, ix) => {
+    const rowH = ({ d }) => {
       const i = d.i;
       if (d.k === 'bd') return '<div class="rec-line"><span>🎂 <b>' + esc(i.name) + '</b></span><small>' + i.day + ' ב' + MONTHS[i.month - 1] + '</small></div>';
       if (d.k === 'rec') return '<div class="rec-line"><span>' + (i.person ? '<b>' + esc(i.person) + '</b> ' : '') + esc(i.title) + (i.time ? ' · <bdi dir="ltr">' + esc(i.time) + '</bdi>' : '') + '</span><small>קבוע · יום ' + DAYS[i.weekday] + '</small></div>';
       return '<div class="rec-line sr-go" data-d="' + d.date + '" style="cursor:pointer"><span>' + (i.person ? '<b>' + esc(i.person) + '</b> ' : '') + esc(i.title) + (i.time ? ' · <bdi dir="ltr">' + esc(i.time) + '</bdi>' : '') + '</span><small>' + DAYS[dow(d.date)] + ' ' + +d.date.slice(8) + '.' + +d.date.slice(5, 7) + (d.date.slice(0, 4) !== DATA.today.slice(0, 4) ? '.' + d.date.slice(2, 4) : '') + (d.date < DATA.today ? ' · עבר' : '') + '</small></div>';
-    }).join('') + (r.more ? '<p class="note">ועוד ' + r.more + ' תוצאות, כדאי לדייק.</p>' : '');
+    };
+    if (!r.rows.length && !r.soft.length) { box.innerHTML = histNote + '<p class="note">לא נמצא כלום' + ($('sBack').checked ? '' : '. אפשר לסמן "לחפש גם אחורה"') + '.</p>'; return; }
+    box.innerHTML = histNote + (r.note ? '<p class="note">הבנתי: <b>' + esc(r.note) + '</b></p>' : '') + r.rows.map(rowH).join('') + (r.more ? '<p class="note">ועוד ' + r.more + ' תוצאות, כדאי לדייק.</p>' : '') +
+      (r.soft.length ? '<h4 class="dh">אולי התכוונת?</h4>' + r.soft.map(rowH).join('') : '');
     box.querySelectorAll('.sr-go').forEach(el => el.onclick = () => showDay(el.dataset.d, ''));
   };
   $('sQ').addEventListener('input', upd); upd();
