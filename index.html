@@ -10,7 +10,7 @@
 <link rel="apple-touch-icon" href="icon-192.png">
 <meta name="theme-color" content="#1f6feb">
 <script>if('serviceWorker' in navigator) addEventListener('load',function(){navigator.serviceWorker.register('sw.js').catch(function(){});});</script>
-<meta name="luz-build" content="02.12 11:37">
+<meta name="luz-build" content="03.12 07:21">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -186,6 +186,13 @@
   .tp-col button { width: 28px; height: 40px; line-height: 1; padding: 0; border: 0; background: rgba(127,127,127,.14); color: var(--ink); border-radius: 8px; font-size: 16px; cursor: pointer; }
   .tp-sep { font-size: 19px; font-weight: 700; margin: 0 4px; }
   .tp-x { border: 0; background: none; color: var(--muted); font-size: 16px; cursor: pointer; padding: 6px 8px; margin-inline-start: auto; }
+  .tp-r2 { margin: 8px 0; }
+  .tp-r2 > .tp-t { font-size: 14px; color: var(--muted); display: block; margin-bottom: 4px; }
+  .tp-chips { display: flex; flex-wrap: wrap; gap: 5px; }
+  .tp-chip { border: 1px solid var(--line); background: var(--card); color: var(--ink); border-radius: 999px; padding: 6px 10px; font-size: 15px; cursor: pointer; direction: ltr; }
+  .tp-chip.on { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+  .tp-chip.dim { opacity: .5; }
+  .tp-cust { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
   .tp-err { color: var(--warn); font-size: 13px; margin-top: 4px; }
   .mg-opt { display: flex; gap: 8px; align-items: center; border: 1px solid var(--line); border-radius: 10px; padding: 7px 9px; margin: 4px 0; font-size: 15px; }
   .mg-opt input[type=text], .mg-opt input:not([type]) { flex: 1; min-width: 0; font: inherit; padding: 4px 6px; border: 1px solid var(--line); border-radius: 6px; }
@@ -328,6 +335,7 @@
   <header>
     <h1>הלו"ז שלנו</h1>
     <button class="btn small" id="btnMe" hidden></button>
+    <button class="btn small" id="btnFind" aria-label="חיפוש" title="חיפוש"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg></button>
     <button class="btn small" id="btnFilter" aria-label="סינון לפי אדם" title="סינון לפי אדם"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 5h18l-7 8v6l-4-2v-4z"/></svg></button>
     <button class="btn small" id="btnBday" aria-label="ימי הולדת" title="ימי הולדת">🎂</button>
     <button class="btn small" id="btnSel" aria-label="בחירה מרובה" title="בחירה מרובה"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg></button>
@@ -1006,7 +1014,7 @@ function settings() {
     '<b>מיקום המיקרופון</b><div class="opt"><button class="btn" id="sMicReset">החזרה לפינה</button></div>' +
     (pushSupported() ? '<b>התראות בטלפון הזה</b><div class="opt"><button class="btn" id="sPush">' + (pushOn() ? 'פעילות ✓ (שליחה מחדש)' : 'הפעלה') + '</button></div>' : '') +
     '<b>מי משתמש במכשיר</b><div class="opt"><button class="btn" id="sWho">' + esc(ME() || 'בחירה') + ' (החלפה)</button></div>' +
-    '<p class="note" style="text-align:center;margin:10px 0 0">גרסת האפליקציה: 02.12 11:37</p>' +
+    '<p class="note" style="text-align:center;margin:10px 0 0">גרסת האפליקציה: 03.12 07:21</p>' +
     '<div class="row"><button class="btn primary" id="sClose">סגירה</button></div>');
   dlg.querySelectorAll('[data-ms]').forEach(b => b.onclick = () => { try { localStorage.setItem('micSize', b.dataset.ms); } catch (e) {} applyMicSize(); settings(); });
   dlg.querySelectorAll('[data-pal]').forEach(b => b.onclick = () => { closeDlg(); choosePalette(b.dataset.pal); });
@@ -1182,6 +1190,63 @@ function editSaved() {
   dlg.querySelectorAll('[data-ei]').forEach(b => b.onclick = () => editForm(list[+b.dataset.ei]));
   $('eClose').onclick = closeDlg;
 }
+// ---------- search ----------
+const SR_E2H = { q: '/', w: "'", e: 'ק', r: 'ר', t: 'א', y: 'ט', u: 'ו', i: 'ן', o: 'ם', p: 'פ', a: 'ש', s: 'ד', d: 'ג', f: 'כ', g: 'ע', h: 'י', j: 'ח', k: 'ל', l: 'ך', ';': 'ף', z: 'ז', x: 'ס', c: 'ב', v: 'ה', b: 'נ', n: 'מ', m: 'צ', ',': 'ת', '.': 'ץ' };
+const SR_H2E = {}; Object.keys(SR_E2H).forEach(k => { SR_H2E[SR_E2H[k]] = k; });
+function srNorm(t) { return String(t || '').toLowerCase().replace(/[֑-ׇ]/g, '').replace(/ך/g, 'כ').replace(/ם/g, 'מ').replace(/ן/g, 'נ').replace(/ף/g, 'פ').replace(/ץ/g, 'צ').replace(/["'׳״`’]/g, '').replace(/\s+/g, ' ').trim(); }
+function srVariants(q) {
+  const out = [{ t: srNorm(q), note: '' }];
+  if (/[a-z;,.]/i.test(q) && !/[א-ת]/.test(q)) { const h = srNorm(q.toLowerCase().split('').map(c => SR_E2H[c] || c).join('')); if (h && h !== out[0].t) out.push({ t: h, note: h }); }
+  if (/[א-ת]/.test(q) && !/[a-z]/i.test(q)) { const e = q.split('').map(c => SR_H2E[c] || c).join('').toLowerCase().trim(); if (e && e !== out[0].t) out.push({ t: e, note: '' }); }
+  return out;
+}
+function srLev1(a, b) { if (Math.abs(a.length - b.length) > 1) return false; let i = 0, j = 0, d = 0; while (i < a.length && j < b.length) { if (a[i] === b[j]) { i++; j++; continue; } if (++d > 1) return false; if (a.length > b.length) i++; else if (a.length < b.length) j++; else { i++; j++; } } return d + (a.length - i) + (b.length - j) <= 1; }
+function srScore(hay, hw, toks) {
+  let sc = 0;
+  for (const t of toks) {
+    if (hay.indexOf(t) >= 0) { sc += hw.some(w => w.startsWith(t)) ? 3 : 2; continue; }
+    if (t.length >= 4 && hw.some(w => srLev1(t, w.slice(0, t.length)) || srLev1(t, w))) { sc += 1; continue; }
+    return 0;
+  }
+  return sc;
+}
+function srRun(q) {
+  const vs = srVariants(q).filter(v => v.t); if (!vs.length) return { rows: [], note: '' };
+  const today = DATA.today, short = d => +d.slice(8) + '.' + +d.slice(5, 7);
+  const docs = [];
+  DATA.items.filter(i => i.type === 'oneoff').forEach(i => docs.push({ k: 'one', i, date: i.date, text: [i.person, i.title, i.time, DAYS[dow(i.date)], short(i.date)].join(' ') }));
+  DATA.recurring.forEach(r => docs.push({ k: 'rec', i: r, date: '', text: [r.person, r.title, r.time, 'יום ' + DAYS[r.weekday], 'קבוע'].join(' ') }));
+  (DATA.birthdays || []).forEach(b => docs.push({ k: 'bd', i: b, date: '', text: [b.name, 'יום הולדת', b.day + '.' + b.month].join(' ') }));
+  let note = '', best = [];
+  for (const v of vs) {
+    const toks = v.t.split(' ').filter(Boolean), rows = [];
+    docs.forEach(d => { const hay = srNorm(d.text), sc = srScore(hay, hay.split(' '), toks); if (sc) rows.push({ d, sc }); });
+    if (rows.length) { best = rows; note = v.note; break; }
+  }
+  const seen = new Set(); best = best.filter(r => { const id = r.d.k + (r.d.i.id || r.d.i.name); if (seen.has(id)) return false; seen.add(id); return true; });
+  best.sort((a, b) => b.sc - a.sc || ((a.d.date >= today ? 0 : 1) - (b.d.date >= today ? 0 : 1)) || (a.d.date >= today ? (a.d.date < b.d.date ? -1 : 1) : (a.d.date < b.d.date ? 1 : -1)));
+  return { rows: best.slice(0, 40), note, more: Math.max(0, best.length - 40) };
+}
+function openSearch() {
+  openDlg('<h3>חיפוש</h3><div class="form"><label><input id="sQ" type="search" placeholder="שם, שעה, חלק ממילה…" autocomplete="off"></label></div><div id="sRes" class="rec-list"></div><div class="row"><button class="btn primary" id="sClose">סגירה</button></div>');
+  $('sClose').onclick = closeDlg;
+  const upd = () => {
+    const q = $('sQ').value.trim(), box = $('sRes');
+    if (!q) { box.innerHTML = '<p class="note">אפשר לכתוב גם חלק ממילה, וגם בטעות במקלדת אנגלית.</p>'; return; }
+    const r = srRun(q);
+    if (!r.rows.length) { box.innerHTML = '<p class="note">לא נמצא כלום.</p>'; return; }
+    box.innerHTML = (r.note ? '<p class="note">הבנתי: <b>' + esc(r.note) + '</b></p>' : '') + r.rows.map(({ d }, ix) => {
+      const i = d.i;
+      if (d.k === 'bd') return '<div class="rec-line"><span>🎂 <b>' + esc(i.name) + '</b></span><small>' + i.day + ' ב' + MONTHS[i.month - 1] + '</small></div>';
+      if (d.k === 'rec') return '<div class="rec-line"><span>' + (i.person ? '<b>' + esc(i.person) + '</b> ' : '') + esc(i.title) + (i.time ? ' · <bdi dir="ltr">' + esc(i.time) + '</bdi>' : '') + '</span><small>קבוע · יום ' + DAYS[i.weekday] + '</small></div>';
+      return '<div class="rec-line sr-go" data-d="' + d.date + '" style="cursor:pointer"><span>' + (i.person ? '<b>' + esc(i.person) + '</b> ' : '') + esc(i.title) + (i.time ? ' · <bdi dir="ltr">' + esc(i.time) + '</bdi>' : '') + '</span><small>' + DAYS[dow(d.date)] + ' ' + +d.date.slice(8) + '.' + +d.date.slice(5, 7) + '</small></div>';
+    }).join('') + (r.more ? '<p class="note">ועוד ' + r.more + ' תוצאות, כדאי לדייק.</p>' : '');
+    box.querySelectorAll('.sr-go').forEach(el => el.onclick = () => showDay(el.dataset.d, ''));
+  };
+  $('sQ').addEventListener('input', upd); upd(); setTimeout(() => $('sQ').focus(), 50);
+}
+$('btnFind').onclick = openSearch;
+
 function showDay(ds, heading, post) {
   const start = windowStart(DATA.today), idx = Math.floor((new Date(ds) - new Date(start)) / 604800000);
   openDlg((heading ? '<h3>' + esc(heading) + '</h3>' : '') + '<div class="rec-list">' + dayBlock(ds) + '</div>' +
@@ -1259,10 +1324,24 @@ function tpPart(id, kind, v) {
 function timePicker(val) {
   const p = tpParse(val), legacy = val && !p;
   const a = p ? p.a : ['', ''], b = p && p.b ? p.b : ['', ''];
-  const row = (t, h, m, ids, x) => '<div class="tp-row"><span class="tp-t">' + t + '</span><div class="tp-g">' + tpPart(ids[0], 'h', h) + '<span class="tp-sep">:</span>' + tpPart(ids[1], 'm', m) + '</div><button type="button" class="tp-x" data-clr="' + x + '" aria-label="ניקוי">\u2715</button></div>';
+  const FROM = ['08:00', '16:00', '17:00', '18:00', '19:00'], TO = [['+30 דק׳', 30], ['+45 דק׳', 45], ['+שעה', 60]];
+  const grp = (ids, h, m) => '<div class="tp-cust" hidden><div class="tp-g">' + tpPart(ids[0], 'h', h) + '<span class="tp-sep">:</span>' + tpPart(ids[1], 'm', m) + '</div></div>';
   return '<div class="tp" id="tpBox"><div class="tp-lab">שעה (לא חובה)</div>' +
-    row('משעה', a[0], a[1], ['tfH', 'tfM'], 'f') + row('עד שעה', b[0], b[1], ['ttH', 'ttM'], 't') +
+    '<div class="tp-r2" data-row="f"><span class="tp-t">משעה</span><div class="tp-chips">' + FROM.map(t => '<button type="button" class="tp-chip" data-cf="' + t + '">' + t + '</button>').join('') + '<button type="button" class="tp-chip" data-other="f">אחר…</button></div>' + grp(['tfH', 'tfM'], a[0], a[1]) + '</div>' +
+    '<div class="tp-r2" data-row="t"><span class="tp-t">עד שעה</span><div class="tp-chips">' + TO.map(t => '<button type="button" class="tp-chip" data-ct="' + t[1] + '">' + t[0] + '</button>').join('') + '<button type="button" class="tp-chip" data-other="t">אחר…</button></div>' + grp(['ttH', 'ttM'], b[0], b[1]) + '</div>' +
     '<input type="hidden" id="tpLegacy" value="' + (legacy ? esc(val) : '') + '"><div class="tp-err" id="tpErr" hidden></div></div>';
+}
+function tpVal(h, m) { const a = $(h).value, b = $(m).value; return a === '' ? null : parseInt(a, 10) * 60 + (b === '' ? 0 : parseInt(b, 10)); }
+function tpSet(h, m, mins) { if (mins === null) { $(h).value = ''; $(m).value = ''; return; } mins = ((mins % 1440) + 1440) % 1440; $(h).value = String(Math.floor(mins / 60)).padStart(2, '0'); $(m).value = String(mins % 60).padStart(2, '0'); }
+function tpRefresh() {
+  const box = $('tpBox'); if (!box) return;
+  const f = tpVal('tfH', 'tfM'), t = tpVal('ttH', 'ttM');
+  let fm = false, tm = false;
+  box.querySelectorAll('[data-cf]').forEach(b => { const [hh, mm] = b.dataset.cf.split(':'); const on = f === +hh * 60 + +mm; if (on) fm = true; b.classList.toggle('on', on); });
+  box.querySelectorAll('[data-ct]').forEach(b => { const on = f !== null && t !== null && ((f + +b.dataset.ct) % 1440) === t; if (on) tm = true; b.classList.toggle('on', on); b.classList.toggle('dim', f === null); });
+  const rf = box.querySelector('[data-row=f]'), rt = box.querySelector('[data-row=t]');
+  if (f !== null && !fm) rf.dataset.open = '1'; if (t !== null && !tm) rt.dataset.open = '1';
+  [[rf, 'f'], [rt, 't']].forEach(([r, k]) => { const o = !!r.dataset.open; r.querySelector('.tp-cust').hidden = !o; r.querySelector('[data-other]').classList.toggle('on', o); });
 }
 function tpStep(el, d) {
   const h = el.dataset.k === 'h', max = h ? 23 : 59, step = h ? 1 : 5;
@@ -1283,7 +1362,13 @@ function wireTimePicker() {
     el.addEventListener('wheel', e => { if (document.activeElement === el) { e.preventDefault(); tpStep(el, e.deltaY < 0 ? 1 : -1); $('tpLegacy').value = ''; } }, { passive: false });
   });
   box.querySelectorAll('[data-tp]').forEach(b => b.onclick = () => { tpStep($(b.dataset.tp), +b.dataset.d); $('tpLegacy').value = ''; });
-  box.querySelectorAll('[data-clr]').forEach(b => b.onclick = () => { (b.dataset.clr === 'f' ? ['tfH', 'tfM', 'ttH', 'ttM'] : ['ttH', 'ttM']).forEach(i => { $(i).value = ''; }); $('tpLegacy').value = ''; });
+  const after = () => { $('tpLegacy').value = ''; $('tpErr').hidden = true; setTimeout(tpRefresh, 0); };
+  box.querySelectorAll('.tp-n').forEach(el => ['input', 'blur'].forEach(ev => el.addEventListener(ev, () => setTimeout(tpRefresh, 0))));
+  box.addEventListener('click', e => { if (e.target.closest('[data-tp]')) setTimeout(tpRefresh, 0); });
+  box.querySelectorAll('[data-cf]').forEach(b => b.onclick = () => { const [hh, mm] = b.dataset.cf.split(':'); const v = +hh * 60 + +mm; const same = tpVal('tfH', 'tfM') === v; if (same) { tpSet('tfH', 'tfM', null); tpSet('ttH', 'ttM', null); } else tpSet('tfH', 'tfM', v); delete box.querySelector('[data-row=f]').dataset.open; after(); });
+  box.querySelectorAll('[data-ct]').forEach(b => b.onclick = () => { const f = tpVal('tfH', 'tfM'); if (f === null) { $('tpErr').hidden = false; $('tpErr').textContent = 'קודם בוחרים שעת התחלה (משעה).'; return; } const v = (f + +b.dataset.ct) % 1440; const same = tpVal('ttH', 'ttM') === v; tpSet('ttH', 'ttM', same ? null : f + +b.dataset.ct); delete box.querySelector('[data-row=t]').dataset.open; after(); });
+  box.querySelectorAll('[data-other]').forEach(b => b.onclick = () => { const r = b.closest('.tp-r2'); if (r.dataset.open) { delete r.dataset.open; tpSet(b.dataset.other === 'f' ? 'tfH' : 'ttH', b.dataset.other === 'f' ? 'tfM' : 'ttM', null); if (b.dataset.other === 'f') tpSet('ttH', 'ttM', null); } else { r.dataset.open = '1'; } after(); if (r.dataset.open) setTimeout(() => { const i = $(b.dataset.other === 'f' ? 'tfH' : 'ttH'); if (i) i.focus(); }, 0); });
+  tpRefresh();
 }
 // מחזיר { time, err }
 function readTimePicker() {
