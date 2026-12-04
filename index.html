@@ -1464,7 +1464,7 @@ function scopeDlg(ds, title) {
       $('scOk').onclick = () => { res(pick); closeDlg(); };
       $('scNo').onclick = () => { res(null); closeDlg(); };
     };
-    openDlg(draw()); wire(); dlg.addEventListener('close', () => res(null), { once: true });
+    openDlg(draw()); wire();
   });
 }
 async function saveRecEdit(it, ds, off, v) {
