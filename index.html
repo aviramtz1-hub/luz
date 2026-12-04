@@ -104,6 +104,12 @@
   .ovl { display: inline-block; background: #ffe8cc; color: #a24100; border: 1px solid #f5b878; border-radius: 999px; padding: 0 8px; font-size: 12px; font-weight: 700; vertical-align: middle; }
   .ovl.soft { background: transparent; color: var(--muted); border-color: var(--line); font-weight: 500; }
   .ovl-w { display: block; margin-top: 4px; padding: 6px 10px; background: #fff1de; color: #8a3b00; border-radius: 8px; font-size: 14px; border: 1px solid #f5c690; }
+  .sc-list { margin: 8px 0 4px; }
+  .sc-opt { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; margin: 7px 0; border-radius: 12px; border: 1px solid var(--line); cursor: pointer; }
+  .sc-opt small { display: block; color: var(--muted); font-size: 13px; margin-top: 2px; }
+  .sc-opt i { width: 18px; height: 18px; border-radius: 50%; border: 2px solid var(--muted); flex: none; margin-top: 2px; box-sizing: border-box; }
+  .sc-opt.on { box-shadow: inset 0 0 0 1.5px var(--ink); }
+  .sc-opt.on i { border-color: var(--ink); background: radial-gradient(var(--ink) 45%, transparent 50%); }
   .remind { margin: 12px 0 4px; padding: 10px 12px; border-radius: 12px; background: var(--today); border: 1px solid var(--line); }
   .rm-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
   .rm-head label { display: inline-flex; align-items: center; gap: 5px; font-size: 15px; }
@@ -485,10 +491,12 @@ function dayEntries(ds) {
   const all = dayEntriesAll(ds);
   return FILTER ? all.filter(e => !e.person || FILTER.has(e.person) || personsOf(e.person).some(p => FILTER.has(p))) : all;
 }
+function recOn(r, ds) { return r.weekday === dow(ds) && (!r.from || ds >= r.from) && (!r.until || ds <= r.until); }
+const recLive = r => !(r.until && r.until < DATA.today);
 function dayEntriesAll(ds) {
   const w = dow(ds);
   const cancels = new Set(DATA.items.filter(i => i.type === 'cancel' && i.date === ds).map(i => i.recurringId));
-  const rec = DATA.recurring.filter(r => r.weekday === w).map(r => ({ kind: 'rec', id: r.id, person: r.person, title: r.title, time: r.time, off: cancels.has(r.id), date: ds, by: r.by, ts: r.ts, remind: r.remind }));
+  const rec = DATA.recurring.filter(r => recOn(r, ds)).map(r => ({ kind: 'rec', id: r.id, person: r.person, title: r.title, time: r.time, off: cancels.has(r.id), date: ds, by: r.by, ts: r.ts, remind: r.remind }));
   const one = DATA.items.filter(i => i.type === 'oneoff' && i.date === ds).map(i => ({ kind: 'one', id: i.id, person: i.person, title: i.title, time: i.time, date: ds, by: i.by, ts: i.ts, remind: i.remind }));
   const all = rec.concat(one).sort((a, b) => timeKey(a.time) - timeKey(b.time));
   markClashes(all);
@@ -514,7 +522,7 @@ function markClashes(list) {
 function clashesFor(a) {
   if (!a.time || !span(a.time)) return [];
   if (a.type === 'add' && a.date) return dayEntriesAll(a.date).filter(e => !e.off && overlapT(e.time, a.time));
-  if (a.type === 'add_recurring') return DATA.recurring.filter(r => r.weekday === a.weekday && overlapT(r.time, a.time)).map(r => ({ person: r.person, title: r.title, time: r.time }));
+  if (a.type === 'add_recurring') return DATA.recurring.filter(r => recLive(r) && r.weekday === a.weekday && overlapT(r.time, a.time)).map(r => ({ person: r.person, title: r.title, time: r.time }));
   return [];
 }
 function clashText(list) { return list.map(e => [e.person, e.title, e.time].filter(String).join(' ')).join(' · '); }
@@ -681,6 +689,7 @@ function valid(a) {
   if (a.type === 'cancel') return a.date && DATA.recurring.some(r => r.id === a.recurringId);
   if (a.type === 'delete_item') return DATA.items.some(i => i.id === a.itemId);
   if (a.type === 'delete_recurring') return DATA.recurring.some(r => r.id === a.recurringId);
+  if (a.type === 'end_recurring') return DATA.recurring.some(r => r.id === a.recurringId);
   return false;
 }
 
@@ -724,6 +733,7 @@ function mlabel(m) {
 }
 let RM_VAL = 0;
 const serverV5 = () => !!(DATA && DATA.remindV5);
+const serverV6 = () => !!(DATA && DATA.recRange);
 function remindHtml() {
   const std = [0, 30, 60].includes(RM_VAL) || (serverV5() && [-1, 1440, 2880].includes(RM_VAL));
   const opts = Array.from({ length: 96 }, (_, i) => (i + 1) * 15).map(m => '<option value="' + m + '"' + (!std && m === RM_VAL ? ' selected' : '') + '>' + mlabel(m) + '</option>').join('');
@@ -793,6 +803,8 @@ function plain(a) {
   const tm = a.time ? ' ' + a.time : '';
   const dayOf = d => DAYS[dow(d)] + ' ' + short(d);
   if (a.type === 'add') return 'נוסף: ' + who + a.title + tm + ' (' + dayOf(a.date) + ')';
+  if (a.type === 'add_recurring' && a.from) return 'עודכן קבוע מ־' + short(a.from) + ' והלאה: ' + who + a.title + tm + ' (כל יום ' + DAYS[a.weekday] + ')';
+  if (a.type === 'end_recurring') return '';
   if (a.type === 'add_recurring') return 'נוסף קבוע: ' + who + a.title + tm + ' (כל יום ' + DAYS[a.weekday] + ')';
   if (a.type === 'cancel') { const r = DATA.recurring.find(x => x.id === a.recurringId); return 'בוטל: ' + (r ? (r.person ? r.person + ' ' : '') + r.title : 'פריט קבוע') + ' (' + dayOf(a.date) + ')'; }
   if (a.type === 'uncancel') { const r = DATA.recurring.find(x => x.id === a.recurringId); return 'חזר להתקיים: ' + (r ? r.title : 'פריט קבוע') + ' (' + dayOf(a.date) + ')'; }
@@ -839,7 +851,7 @@ async function doConfirm() {
 }
 
 // סימון חי על פריט שנמצא בעריכה (כתום) או במחיקה (אדום) עד שהשמירה מסתיימת
-const BUSY_KIND = { edit_item: 'edit', edit_recurring: 'edit', cancel: 'edit', uncancel: 'edit', delete_item: 'del', delete_recurring: 'del' };
+const BUSY_KIND = { end_recurring: 'edit', edit_item: 'edit', edit_recurring: 'edit', cancel: 'edit', uncancel: 'edit', delete_item: 'del', delete_recurring: 'del' };
 function markBusy(actions) {
   const els = [];
   actions.forEach(a => {
@@ -861,7 +873,8 @@ function inverseOf(actions, before) {
   const inv = [];
   actions.forEach(a => {
     if (a.type === 'delete_item') { const o = before.items.find(i => i.id === a.itemId); if (o) inv.push({ type: 'add', date: o.date, person: o.person, title: o.title, time: o.time, remind: o.remind || 0 }); }
-    else if (a.type === 'delete_recurring') { const o = before.recurring.find(r => r.id === a.recurringId); if (o) inv.push({ type: 'add_recurring', weekday: o.weekday, person: o.person, title: o.title, time: o.time, remind: o.remind || 0 }); }
+    else if (a.type === 'delete_recurring') { const o = before.recurring.find(r => r.id === a.recurringId); if (o) inv.push({ type: 'add_recurring', weekday: o.weekday, person: o.person, title: o.title, time: o.time, remind: o.remind || 0, from: o.from || '' }); }
+    else if (a.type === 'end_recurring') { const o = before.recurring.find(r => r.id === a.recurringId); if (o) inv.push({ type: 'end_recurring', recurringId: o.id, until: o.until || '' }); }
     else if (a.type === 'edit_item') { const o = before.items.find(i => i.id === a.itemId); if (o) inv.push({ type: 'edit_item', itemId: o.id, date: o.date, person: o.person, title: o.title, time: o.time }); }
     else if (a.type === 'edit_recurring') { const o = before.recurring.find(r => r.id === a.recurringId); if (o) inv.push({ type: 'edit_recurring', recurringId: o.id, weekday: o.weekday, person: o.person, title: o.title, time: o.time }); }
     else if (a.type === 'cancel') inv.push({ type: 'uncancel', recurringId: a.recurringId, date: a.date });
@@ -886,7 +899,7 @@ async function save(actions, isUndo) {
   const unmark = markBusy(actions);
   try {
     // מחיקה, ביטול ועריכה כבר מציגים חיווי על הפריט עצמו, אז בלי מסך הטשטוש
-    const quiet = !!isUndo || actions.every(x => ['delete_item', 'delete_recurring', 'edit_item', 'edit_recurring', 'cancel', 'uncancel', 'delete_birthday'].includes(x.type));
+    const quiet = !!isUndo || actions.every(x => x.quiet || ['delete_item', 'delete_recurring', 'edit_item', 'edit_recurring', 'cancel', 'uncancel', 'delete_birthday'].includes(x.type));
     DATA = await (quiet ? callQuiet : call)('applyActions', actions, { me: ME(), lines: actions.map(plain).filter(String), dates: affectedDates(actions) });
     unmark(); render();
     if (before && !isUndo) LAST_SAVED = { items: DATA.items.filter(i => i.type === 'oneoff' && !before.items.some(o => o.id === i.id)).map(i => i.id), rec: DATA.recurring.filter(r => !before.recurring.some(o => o.id === r.id)).map(r => r.id) };
@@ -899,7 +912,7 @@ async function save(actions, isUndo) {
 $('btnUndo').onclick = async () => {
   const u = undoGet(); if (!u || !u.inv || !u.inv.length) return;
   // בודקים שהפריטים עדיין קיימים לפני שמבטלים
-  const ok = u.inv.every(a => (a.itemId ? DATA.items.some(i => i.id === a.itemId) : true) && (a.type === 'edit_recurring' || a.type === 'delete_recurring' ? DATA.recurring.some(r => r.id === a.recurringId) : true));
+  const ok = u.inv.every(a => (a.itemId ? DATA.items.some(i => i.id === a.itemId) : true) && (a.type === 'edit_recurring' || a.type === 'delete_recurring' || a.type === 'end_recurring' ? DATA.recurring.some(r => r.id === a.recurringId) : true));
   if (!ok) { undoSet(null); showErr('אי אפשר לבטל: משהו השתנה בינתיים.'); return; }
   const b = $('btnUndo'); b.disabled = true;
   await save(u.inv, true);
@@ -1254,7 +1267,7 @@ function srRun(q, back) {
   const all = (back ? DATA.items.concat(SR_HIST) : DATA.items.filter(i => i.date >= today)).filter(i => (i.type || 'oneoff') === 'oneoff');
   const seenId = new Set(), docs = [];
   all.forEach(i => { if (seenId.has(i.id)) return; seenId.add(i.id); docs.push({ k: 'one', i, date: i.date, f: [i.title, i.person, [i.time, DAYS[dow(i.date)], 'יום ' + DAYS[dow(i.date)], short(i.date)].join(' ')] }); });
-  DATA.recurring.forEach(r => docs.push({ k: 'rec', i: r, date: '', f: [r.title, r.person, [r.time, 'יום ' + DAYS[r.weekday], DAYS[r.weekday], 'קבוע כל שבוע'].join(' ')] }));
+  DATA.recurring.filter(recLive).forEach(r => docs.push({ k: 'rec', i: r, date: '', f: [r.title, r.person, [r.time, 'יום ' + DAYS[r.weekday], DAYS[r.weekday], 'קבוע כל שבוע'].join(' ')] }));
   (DATA.birthdays || []).forEach(b => docs.push({ k: 'bd', i: b, date: '', f: [b.name, '', 'יום הולדת יומולדת ' + b.day + '.' + b.month] }));
   docs.forEach(d => { const w = x => srNorm(x).split(' ').filter(Boolean); d.tw = w(d.f[0]); d.pw = w(d.f[1]); d.ow = w(d.f[2]); });
   const dayN = n => { const x = new Date(today + 'T00:00:00Z'); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); };
@@ -1363,12 +1376,12 @@ function itemMenu(kind, id, ds) {
       '<button class="btn soft" id="mClose">' + MI('👍') + 'תודה!</button>' +
       (off ? '<button class="btn primary" id="mUn">' + MI('↩️') + 'מתקיים בכל זאת ב־' + short(ds) + '</button>'
            : '<button class="btn primary" id="mOff">' + MI('🚫') + 'לא מתקיים ב־' + short(ds) + ' בלבד</button>') +
-      '<button class="btn" id="mEdit">' + MI('✏️') + 'עריכת הקבוע</button>' +
+      '<button class="btn" id="mEdit">' + MI('✏️') + 'עריכה</button>' +
       '<button class="btn danger" id="mDel">' + MI('🗑️') + 'הסרה מהקבועים</button>' +
       '</div>');
     if (off) $('mUn').onclick = async () => { closeDlg(); await save([{ type: 'uncancel', recurringId: id, date: ds }]); };
     else $('mOff').onclick = async () => { closeDlg(); await save([{ type: 'cancel', recurringId: id, date: ds }]); };
-    $('mEdit').onclick = () => editForm({ kind: 'rec', it: r });
+    $('mEdit').onclick = () => editForm({ kind: 'rec', it: r, ds, off });
     $('mDel').onclick = async () => { closeDlg(); await save([{ type: 'delete_recurring', recurringId: id }]); };
   }
   $('mClose').onclick = closeDlg;
@@ -1438,7 +1451,42 @@ function readTimePicker() {
   return { time: a + '-' + b };
 }
 
-function editForm({ kind, it }) {
+const shortD = d => +d.slice(8) + '.' + +d.slice(5, 7);
+function scopeDlg(ds, title) {
+  return new Promise(res => {
+    const six = serverV6();
+    let pick = six ? 'from' : 'all';
+    const opts = [['one', 'רק ב־' + shortD(ds), 'שאר השבועות נשארים כמו שהיו'], ['from', 'מ־' + shortD(ds) + ' והלאה', 'המופעים הקודמים לא משתנים'], ['all', 'כל המופעים', 'גם אלה שכבר עברו']].filter(o => six || o[0] !== 'from');
+    const draw = () => '<h3>לשנות את ' + esc(title) + '…</h3><div class="sc-list">' + opts.map(o => '<div class="sc-opt' + (pick === o[0] ? ' on' : '') + '" data-p="' + o[0] + '"><i></i><div>' + o[1] + '<small>' + o[2] + '</small></div></div>').join('') + '</div>' +
+      '<div class="row"><button class="btn primary" id="scOk">אישור</button><button class="btn" id="scNo">ביטול</button></div>';
+    const wire = () => {
+      dlg.querySelectorAll('.sc-opt').forEach(el => el.onclick = () => { pick = el.dataset.p; dlg.querySelectorAll('.sc-opt').forEach(x => x.classList.toggle('on', x === el)); });
+      $('scOk').onclick = () => { res(pick); closeDlg(); };
+      $('scNo').onclick = () => { res(null); closeDlg(); };
+    };
+    openDlg(draw()); wire(); dlg.addEventListener('close', () => res(null), { once: true });
+  });
+}
+async function saveRecEdit(it, ds, off, v) {
+  const nw = +$('fDay').value;
+  const same = v.person === it.person && v.title === it.title && (v.time || '') === (it.time || '') && nw === it.weekday;
+  if (same) { closeDlg(); return; }
+  if (!ds) { closeDlg(); await save([{ type: 'edit_recurring', recurringId: it.id, weekday: nw, ...v }]); return; }
+  const sc = await scopeDlg(ds, it.title);
+  if (!sc) return;
+  if (sc === 'all' || (sc === 'from' && it.from && ds <= it.from)) { await save([{ type: 'edit_recurring', recurringId: it.id, weekday: nw, ...v }]); return; }
+  if (sc === 'one') {
+    const acts = [];
+    if (!off) acts.push({ type: 'cancel', recurringId: it.id, date: ds, quiet: true });
+    acts.push({ type: 'add', date: ds, ...v, remind: it.remind || 0, quiet: true });
+    await save(acts); return;
+  }
+  const prev = addDays(ds, -1);
+  const add = { type: 'add_recurring', weekday: nw, from: ds, ...v, quiet: true };
+  if (serverV5()) add.remind = it.remind || 0;
+  await save([{ type: 'end_recurring', recurringId: it.id, until: prev }, add]);
+}
+function editForm({ kind, it, ds, off }) {
   const isNew = !it; if (isNew) RM_VAL = 0;
   it = it || { person: '', title: '', time: '', date: DATA.today, weekday: dow(DATA.today) };
   openDlg('<h3>' + (isNew ? 'הוספה ידנית' : 'עריכה') + '</h3><div class="form">' +
@@ -1478,14 +1526,14 @@ function editForm({ kind, it }) {
     closeDlg();
     if (isNew) await save([k2 === 'one' ? { type: 'add', date: $('fDate').value, ...v } : { type: 'add_recurring', weekday: +$('fDay').value, ...v }]);
     else if (k2 === 'one') await save([{ type: 'edit_item', itemId: it.id, date: $('fDate').value, ...v }]);
-    else await save([{ type: 'edit_recurring', recurringId: it.id, weekday: +$('fDay').value, ...v }]);
+    else await saveRecEdit(it, ds, off, v);
   };
 }
 
 function recurringList() {
   let html = '<h3>פריטים קבועים</h3><div class="rec-list">';
   for (let d = 0; d < 7; d++) {
-    const rs = DATA.recurring.filter(r => r.weekday === d).sort((a, b) => timeKey(a.time) - timeKey(b.time));
+    const rs = DATA.recurring.filter(r => recLive(r) && r.weekday === d).sort((a, b) => timeKey(a.time) - timeKey(b.time));
     if (!rs.length) continue;
     html += '<h4>' + DAYS[d] + '</h4>' + rs.map(r => '<div class="rec-line"><span>' + line(r) + '</span><button class="btn small" data-rid="' + esc(r.id) + '">עריכה</button></div>').join('');
   }
