@@ -225,6 +225,7 @@
   dialog { border: 1px solid var(--line); border-radius: 14px; padding: 16px; width: min(440px, calc(100vw - 32px)); }
   dialog::backdrop { background: rgba(0,0,0,.35); }
   dialog h3 { margin: 0 0 10px; font-size: 18px; }
+  dialog.top { margin: 5vh auto auto; max-height: 88vh; }
   dialog.narrow { width: min(300px, calc(100vw - 32px)); }
   .dlg-actions.menu .btn { display: flex; align-items: center; gap: 10px; justify-content: flex-start; width: 100%; box-sizing: border-box; }
   .dlg-actions.menu .mi { width: 22px; text-align: center; flex: none; font-size: 17px; line-height: 1; }
@@ -923,7 +924,7 @@ $('btnUndo').onclick = async () => {
 const dlg = $('dlg');
 const SELBAR = $('selBar');
 let SEL = null, LP_T = null, LP_FIRED = false, LP_X = 0, LP_Y = 0;
-function openDlg(html, locked) { dlg.classList.remove('narrow'); delete dlg.dataset.locked; if (locked) dlg.dataset.locked = '1'; dlg.innerHTML = html; if (!dlg.open) dlg.showModal(); }
+function openDlg(html, locked) { dlg.classList.remove('narrow', 'top'); delete dlg.dataset.locked; if (locked) dlg.dataset.locked = '1'; dlg.innerHTML = html; if (!dlg.open) dlg.showModal(); }
 function menuDlg(html) { openDlg(html); dlg.classList.add('narrow'); }
 const MI = (ic, cls) => '<span class="mi' + (cls ? ' ' + cls : '') + '">' + ic + '</span>';
 function closeDlg() { delete dlg.dataset.locked; if (dlg.open) dlg.close(); }
@@ -1301,6 +1302,7 @@ function srLoadHist(cb) {
 }
 function openSearch() {
   openDlg('<h3>חיפוש</h3><div class="form"><label><input id="sQ" type="search" placeholder="שם, שעה, חלק ממילה…" autocomplete="off"></label></div><label class="sr-back" style="display:flex;align-items:center;gap:8px;margin:6px 0;font-size:15px"><input type="checkbox" id="sBack"> לחפש גם אחורה בזמן</label><div id="sRes" class="rec-list"></div><div class="row"><button class="btn primary" id="sClose">סגירה</button></div>');
+  dlg.classList.add('top');
   $('sClose').onclick = closeDlg;
   const upd = () => {
     const q = $('sQ').value.trim(), box = $('sRes');
