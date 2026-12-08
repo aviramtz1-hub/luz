@@ -500,7 +500,7 @@ function dayEntriesAll(ds, withDel) {
   const cancels = new Set(DATA.items.filter(i => i.type === 'cancel' && i.date === ds).map(i => i.recurringId));
   const rec = DATA.recurring.filter(r => recOn(r, ds)).map(r => ({ kind: 'rec', id: r.id, person: r.person, title: r.title, time: r.time, off: cancels.has(r.id), date: ds, by: r.by, ts: r.ts, remind: r.remind }));
   const one = DATA.items.filter(i => i.type === 'oneoff' && i.date === ds).map(i => ({ kind: 'one', id: i.id, person: i.person, title: i.title, time: i.time, date: ds, by: i.by, ts: i.ts, remind: i.remind }));
-  const del = withDel ? DATA.items.filter(i => i.type === 'deleted' && i.date === ds && i.delTs && Date.now() - i.delTs < 3 * 86400000).map(i => ({ kind: 'del', id: i.id, person: i.person, title: i.title, time: i.time, off: true, date: ds, by: i.delBy, ts: i.delTs })) : [];
+  const del = false ? DATA.items.filter(i => i.type === 'deleted' && i.date === ds && i.delTs && Date.now() - i.delTs < 3 * 86400000).map(i => ({ kind: 'del', id: i.id, person: i.person, title: i.title, time: i.time, off: true, date: ds, by: i.delBy, ts: i.delTs })) : [];
   const all = rec.concat(one, del).sort((a, b) => timeKey(a.time) - timeKey(b.time));
   markClashes(all);
   return all;
@@ -737,7 +737,7 @@ function mlabel(m) {
 let RM_VAL = 0;
 const serverV5 = () => !!(DATA && DATA.remindV5);
 const serverV6 = () => !!(DATA && DATA.recRange);
-const serverV7 = () => !!(DATA && DATA.softDel);
+const serverV7 = () => false;
 const delAct = id => serverV7() ? { type: 'trash_item', itemId: id } : { type: 'delete_item', itemId: id };
 function remindHtml() {
   const std = [0, 30, 60].includes(RM_VAL) || (serverV5() && [-1, 1440, 2880].includes(RM_VAL));
