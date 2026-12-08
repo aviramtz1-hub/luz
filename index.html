@@ -157,6 +157,7 @@
   .item .t { color: var(--muted); font-size: 14px; white-space: nowrap; }
   .item.one { background: color-mix(in srgb, var(--star-bg) 65%, transparent); }
   #btnUndo:disabled { opacity: .35; cursor: default; }
+  .delby { font-size: 12px; text-decoration: none; display: inline-block; color: var(--muted); border: 1px dashed var(--line); border-radius: 6px; padding: 0 6px; margin-inline-start: 4px; }
   .item.off { text-decoration: line-through; color: var(--muted); }
   .item.busy-edit, .item.busy-del { position: relative; border-radius: 8px; animation: busyGlow 1.2s ease-in-out infinite; background: linear-gradient(100deg, transparent 30%, var(--busy-sh) 50%, transparent 70%) 0 0/250% 100% no-repeat, var(--busy-bg); }
   .item.busy-edit { --busy: #f08c00; --busy-bg: rgba(240,140,0,.08); --busy-sh: rgba(240,140,0,.28); }
@@ -489,17 +490,18 @@ function timeKey(t) { const m = String(t || '').match(/(\d{1,2}):(\d{2})/); retu
 // מסנן לפי אדם (בזיכרון בלבד, נעלם אחרי 5 דקות או ברענון)
 let FILTER = null, FILTER_AT = 0, FILTER_T = null, FILTER_T2 = null;
 function dayEntries(ds) {
-  const all = dayEntriesAll(ds);
+  const all = dayEntriesAll(ds, true);
   return FILTER ? all.filter(e => !e.person || FILTER.has(e.person) || personsOf(e.person).some(p => FILTER.has(p))) : all;
 }
 function recOn(r, ds) { return r.weekday === dow(ds) && (!r.from || ds >= r.from) && (!r.until || ds <= r.until); }
 const recLive = r => !(r.until && r.until < DATA.today);
-function dayEntriesAll(ds) {
+function dayEntriesAll(ds, withDel) {
   const w = dow(ds);
   const cancels = new Set(DATA.items.filter(i => i.type === 'cancel' && i.date === ds).map(i => i.recurringId));
   const rec = DATA.recurring.filter(r => recOn(r, ds)).map(r => ({ kind: 'rec', id: r.id, person: r.person, title: r.title, time: r.time, off: cancels.has(r.id), date: ds, by: r.by, ts: r.ts, remind: r.remind }));
   const one = DATA.items.filter(i => i.type === 'oneoff' && i.date === ds).map(i => ({ kind: 'one', id: i.id, person: i.person, title: i.title, time: i.time, date: ds, by: i.by, ts: i.ts, remind: i.remind }));
-  const all = rec.concat(one).sort((a, b) => timeKey(a.time) - timeKey(b.time));
+  const del = withDel ? DATA.items.filter(i => i.type === 'deleted' && i.date === ds && i.delTs && Date.now() - i.delTs < 3 * 86400000).map(i => ({ kind: 'del', id: i.id, person: i.person, title: i.title, time: i.time, off: true, date: ds, by: i.delBy, ts: i.delTs })) : [];
+  const all = rec.concat(one, del).sort((a, b) => timeKey(a.time) - timeKey(b.time));
   markClashes(all);
   return all;
 }
@@ -540,8 +542,8 @@ function esc(s) { return String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;',
 function isNew(e) { return !!(e.by && e.by !== ME() && e.ts > (DATA.seen || 0)); }
 // שורת אירוע בלוח: עמודת כוכב קבועה בימין (כך הטקסט מיושר), והתג "חופף" בצד שמאל
 function rowItem(e) {
-  return '<span class="gut">' + (e.kind === 'one' ? '★' : '') + '</span><span class="tx">' + (isNew(e) ? '<span class="new">חדש</span> ' : '') +
-    (e.person ? '<span class="who">' + esc(e.person) + '</span> ' : '') + esc(e.title) + (e.time ? ' <span class="t">' + esc(e.time) + '</span>' : '') + (e.remind ? ' <span class="bell" title="תזכורת">🔔</span>' : '') + '</span>' +
+  return '<span class="gut">' + (e.kind === 'del' ? '🗑' : e.kind === 'one' ? '★' : '') + '</span><span class="tx">' + (isNew(e) ? '<span class="new">חדש</span> ' : '') +
+    (e.person ? '<span class="who">' + esc(e.person) + '</span> ' : '') + esc(e.title) + (e.time ? ' <span class="t">' + esc(e.time) + '</span>' : '') + (e.remind ? ' <span class="bell" title="תזכורת">🔔</span>' : '') + (e.kind === 'del' ? ' <span class="delby">הוסר' + (e.by ? ' ע״י ' + esc(e.by) : '') + '</span>' : '') + '</span>' +
     (e.clash ? '<span class="ovl' + (e.strong ? '' : ' soft') + '" title="חופף עם: ' + esc(e.clash) + '">חופף</span>' : '');
 }
 function line(e) {
@@ -688,7 +690,7 @@ function valid(a) {
   if (a.type === 'add') return /^\d{4}-\d{2}-\d{2}$/.test(a.date || '') && a.title;
   if (a.type === 'add_recurring') return a.weekday >= 0 && a.weekday <= 6 && a.title;
   if (a.type === 'cancel') return a.date && DATA.recurring.some(r => r.id === a.recurringId);
-  if (a.type === 'delete_item') return DATA.items.some(i => i.id === a.itemId);
+  if (a.type === 'delete_item' || a.type === 'trash_item' || a.type === 'restore_item' || a.type === 'purge_item') return DATA.items.some(i => i.id === a.itemId);
   if (a.type === 'delete_recurring') return DATA.recurring.some(r => r.id === a.recurringId);
   if (a.type === 'end_recurring') return DATA.recurring.some(r => r.id === a.recurringId);
   return false;
@@ -735,6 +737,8 @@ function mlabel(m) {
 let RM_VAL = 0;
 const serverV5 = () => !!(DATA && DATA.remindV5);
 const serverV6 = () => !!(DATA && DATA.recRange);
+const serverV7 = () => !!(DATA && DATA.softDel);
+const delAct = id => serverV7() ? { type: 'trash_item', itemId: id } : { type: 'delete_item', itemId: id };
 function remindHtml() {
   const std = [0, 30, 60].includes(RM_VAL) || (serverV5() && [-1, 1440, 2880].includes(RM_VAL));
   const opts = Array.from({ length: 96 }, (_, i) => (i + 1) * 15).map(m => '<option value="' + m + '"' + (!std && m === RM_VAL ? ' selected' : '') + '>' + mlabel(m) + '</option>').join('');
@@ -809,6 +813,8 @@ function plain(a) {
   if (a.type === 'add_recurring') return 'נוסף קבוע: ' + who + a.title + tm + ' (כל יום ' + DAYS[a.weekday] + ')';
   if (a.type === 'cancel') { const r = DATA.recurring.find(x => x.id === a.recurringId); return 'בוטל: ' + (r ? (r.person ? r.person + ' ' : '') + r.title : 'פריט קבוע') + ' (' + dayOf(a.date) + ')'; }
   if (a.type === 'uncancel') { const r = DATA.recurring.find(x => x.id === a.recurringId); return 'חזר להתקיים: ' + (r ? r.title : 'פריט קבוע') + ' (' + dayOf(a.date) + ')'; }
+  if (a.type === 'restore_item' || a.type === 'purge_item') return '';
+  if (a.type === 'trash_item') { const i = DATA.items.find(x => x.id === a.itemId); return i ? 'הוסר: ' + (i.person ? i.person + ' ' : '') + i.title + ' (' + dayOf(i.date) + ')' : ''; }
   if (a.type === 'delete_item' && a.silent) return '';
   if (a.type === 'delete_item') { const i = DATA.items.find(x => x.id === a.itemId); return i ? 'הוסר: ' + (i.person ? i.person + ' ' : '') + i.title + ' (' + dayOf(i.date) + ')' : ''; }
   if (a.type === 'delete_recurring') { const r = DATA.recurring.find(x => x.id === a.recurringId); return r ? 'הוסר קבוע: ' + (r.person ? r.person + ' ' : '') + r.title : ''; }
@@ -828,7 +834,7 @@ function affectedDates(chosen) {
     else if (a.type === 'add_recurring') set.add(nextDate(a.weekday));
     else if (a.type === 'edit_item' && a.date) set.add(a.date);
     else if (a.type === 'uncancel') set.add(a.date);
-    else if (a.type === 'delete_item') { const i = DATA.items.find(x => x.id === a.itemId); if (i) set.add(i.date); }
+    else if (a.type === 'delete_item' || a.type === 'trash_item' || a.type === 'restore_item') { const i = DATA.items.find(x => x.id === a.itemId); if (i) set.add(i.date); }
   });
   return [...set].sort();
 }
@@ -852,7 +858,7 @@ async function doConfirm() {
 }
 
 // סימון חי על פריט שנמצא בעריכה (כתום) או במחיקה (אדום) עד שהשמירה מסתיימת
-const BUSY_KIND = { end_recurring: 'edit', edit_item: 'edit', edit_recurring: 'edit', cancel: 'edit', uncancel: 'edit', delete_item: 'del', delete_recurring: 'del' };
+const BUSY_KIND = { trash_item: 'del', purge_item: 'del', restore_item: 'edit', end_recurring: 'edit', edit_item: 'edit', edit_recurring: 'edit', cancel: 'edit', uncancel: 'edit', delete_item: 'del', delete_recurring: 'del' };
 function markBusy(actions) {
   const els = [];
   actions.forEach(a => {
@@ -873,7 +879,8 @@ function updateUndo() { const u = undoGet(), b = $('btnUndo'); if (!b) return; b
 function inverseOf(actions, before) {
   const inv = [];
   actions.forEach(a => {
-    if (a.type === 'delete_item') { const o = before.items.find(i => i.id === a.itemId); if (o) inv.push({ type: 'add', date: o.date, person: o.person, title: o.title, time: o.time, remind: o.remind || 0 }); }
+    if (a.type === 'trash_item') inv.push({ type: 'restore_item', itemId: a.itemId });
+    else if (a.type === 'delete_item') { const o = before.items.find(i => i.id === a.itemId); if (o) inv.push({ type: 'add', date: o.date, person: o.person, title: o.title, time: o.time, remind: o.remind || 0 }); }
     else if (a.type === 'delete_recurring') { const o = before.recurring.find(r => r.id === a.recurringId); if (o) inv.push({ type: 'add_recurring', weekday: o.weekday, person: o.person, title: o.title, time: o.time, remind: o.remind || 0, from: o.from || '' }); }
     else if (a.type === 'end_recurring') { const o = before.recurring.find(r => r.id === a.recurringId); if (o) inv.push({ type: 'end_recurring', recurringId: o.id, until: o.until || '' }); }
     else if (a.type === 'edit_item') { const o = before.items.find(i => i.id === a.itemId); if (o) inv.push({ type: 'edit_item', itemId: o.id, date: o.date, person: o.person, title: o.title, time: o.time }); }
@@ -900,8 +907,8 @@ async function save(actions, isUndo) {
   const unmark = markBusy(actions);
   try {
     // מחיקה, ביטול ועריכה כבר מציגים חיווי על הפריט עצמו, אז בלי מסך הטשטוש
-    const quiet = !!isUndo || actions.every(x => x.quiet || ['delete_item', 'delete_recurring', 'edit_item', 'edit_recurring', 'cancel', 'uncancel', 'delete_birthday'].includes(x.type));
-    DATA = await (quiet ? callQuiet : call)('applyActions', actions, { me: ME(), lines: actions.map(plain).filter(String), dates: affectedDates(actions) });
+    const quiet = !!isUndo || actions.every(x => x.quiet || ['trash_item', 'restore_item', 'purge_item', 'delete_item', 'delete_recurring', 'edit_item', 'edit_recurring', 'cancel', 'uncancel', 'delete_birthday'].includes(x.type));
+    DATA = await (quiet ? callQuiet : call)('applyActions', actions.map(x => x.type === 'purge_item' ? { type: 'delete_item', itemId: x.itemId } : x), { me: ME(), lines: actions.map(plain).filter(String), dates: affectedDates(actions) });
     unmark(); render();
     if (before && !isUndo) LAST_SAVED = { items: DATA.items.filter(i => i.type === 'oneoff' && !before.items.some(o => o.id === i.id)).map(i => i.id), rec: DATA.recurring.filter(r => !before.recurring.some(o => o.id === r.id)).map(r => r.id) };
     if (isUndo) undoSet(null);
@@ -1202,7 +1209,7 @@ function peopleOptions(sel) {
 
 function dayBlock(ds) {
   const hol = (HOL[ds] || []).map(h => '<span class="hol">' + esc(h) + '</span>').join(' ');
-  const ents = dayEntriesAll(ds);
+  const ents = dayEntriesAll(ds, true);
   return '<h4 class="dh">יום ' + DAYS[dow(ds)] + ' ' + short(ds) + ' ' + hol + '</h4>' +
     bdayHtml(ds) +
     (ents.length ? ents.map(e => '<button class="item' + (e.kind === 'one' ? ' one' : '') + (e.off ? ' off' : '') + '" data-k="' + e.kind + '" data-id="' + esc(e.id) + '" data-date="' + ds + '">' + rowItem(e) + '</button>').join('') : '<p class="empty">אין כלום ביום הזה.</p>');
@@ -1349,6 +1356,16 @@ function showDays(dates, post) {
 }
 
 function itemMenu(kind, id, ds) {
+  if (kind === 'del') {
+    const it = DATA.items.find(i => i.id === id); if (!it) return;
+    menuDlg('<h3>' + line(it) + '</h3><p class="note">הוסר' + (it.delBy ? ' ע״י ' + esc(it.delBy) : '') + '. נעלם מעצמו אחרי 3 ימים.</p><div class="dlg-actions menu">' +
+      '<button class="btn primary" id="mSeen">' + MI('✔️') + 'ראיתי, הסר</button>' +
+      '<button class="btn" id="mRestore">' + MI('↩️') + 'שחזור</button>' +
+      '<button class="btn soft" id="mClose">' + MI('👍') + 'תודה!</button></div>');
+    $('mSeen').onclick = async () => { closeDlg(); await save([{ type: 'purge_item', itemId: id }]); };
+    $('mRestore').onclick = async () => { closeDlg(); await save([{ type: 'restore_item', itemId: id }]); };
+    $('mClose').onclick = closeDlg; return;
+  }
   if (kind === 'one') {
     const it = DATA.items.find(i => i.id === id); if (!it) return;
     menuDlg('<h3>' + line(it) + '</h3><div class="dlg-actions menu">' +
@@ -1370,7 +1387,7 @@ function itemMenu(kind, id, ds) {
       };
     };
     $('mEdit').onclick = () => editForm({ kind: 'one', it });
-    $('mDel').onclick = async () => { closeDlg(); await save([{ type: 'delete_item', itemId: id }]); };
+    $('mDel').onclick = async () => { closeDlg(); await save([delAct(id)]); };
   } else {
     const r = DATA.recurring.find(x => x.id === id); if (!r) return;
     const off = DATA.items.some(i => i.type === 'cancel' && i.recurringId === id && i.date === ds);
@@ -1471,12 +1488,15 @@ function scopeDlg(ds, title) {
 }
 async function saveRecEdit(it, ds, off, v) {
   const nw = +$('fDay').value;
-  const same = v.person === it.person && v.title === it.title && (v.time || '') === (it.time || '') && nw === it.weekday;
+  const un = serverV6() && $('fUntil') ? $('fUntil').value : (it.until || '');
+  const unChanged = un !== (it.until || '');
+  const same = v.person === it.person && v.title === it.title && (v.time || '') === (it.time || '') && nw === it.weekday && !unChanged;
   if (same) { closeDlg(); return; }
-  if (!ds) { closeDlg(); await save([{ type: 'edit_recurring', recurringId: it.id, weekday: nw, ...v }]); return; }
+  const allActs = () => [{ type: 'edit_recurring', recurringId: it.id, weekday: nw, ...v }].concat(unChanged ? [{ type: 'end_recurring', recurringId: it.id, until: un, quiet: true }] : []);
+  if (!ds) { closeDlg(); await save(allActs()); return; }
   const sc = await scopeDlg(ds, it.title);
   if (!sc) return;
-  if (sc === 'all' || (sc === 'from' && it.from && ds <= it.from)) { await save([{ type: 'edit_recurring', recurringId: it.id, weekday: nw, ...v }]); return; }
+  if (sc === 'all' || (sc === 'from' && it.from && ds <= it.from)) { await save(allActs()); return; }
   if (sc === 'one') {
     const acts = [];
     if (!off) acts.push({ type: 'cancel', recurringId: it.id, date: ds, quiet: true });
@@ -1484,7 +1504,7 @@ async function saveRecEdit(it, ds, off, v) {
     await save(acts); return;
   }
   const prev = addDays(ds, -1);
-  const add = { type: 'add_recurring', weekday: nw, from: ds, ...v, quiet: true };
+  const add = { type: 'add_recurring', weekday: nw, from: ds, until: un, ...v, quiet: true };
   if (serverV5()) add.remind = it.remind || 0;
   await save([{ type: 'end_recurring', recurringId: it.id, until: prev }, add]);
 }
@@ -1494,13 +1514,14 @@ function editForm({ kind, it, ds, off }) {
   openDlg('<h3>' + (isNew ? 'הוספה ידנית' : 'עריכה') + '</h3><div class="form">' +
     (isNew ? '<label>סוג<select id="fKind"><option value="one">חד־פעמי</option><option value="rec">קבוע כל שבוע</option></select></label>' : '') +
     '<label id="lDate">תאריך<input id="fDate" type="date" value="' + esc(it.date || DATA.today) + '"></label>' +
+    '<label id="lUntil">עד תאריך (לא חובה)<input id="fUntil" type="date" value="' + esc(it.until || '') + '"></label>' +
     '<label id="lDay">יום<select id="fDay">' + DAYS.map((d, i) => '<option value="' + i + '"' + (i === it.weekday ? ' selected' : '') + '>' + d + '</option>').join('') + '</select></label>' +
     '<div class="fl">מי' + whoPicker('fWho', it.person, 'בחירה (לא חובה)') + '</div>' +
     '<label>מה<input id="fTitle" value="' + esc(it.title) + '"></label>' +
     timePicker(it.time) +
     '</div>' + (isNew && remindOn() ? remindHtml() : '') + '<div class="row"><button class="btn primary" id="fSave">שמירה</button><button class="btn" id="fCancel">ביטול</button></div>');
   const kindNow = () => isNew ? $('fKind').value : kind;
-  const sync = () => { $('lDate').hidden = kindNow() !== 'one'; $('lDay').hidden = kindNow() !== 'rec'; };
+  const sync = () => { $('lDate').hidden = kindNow() !== 'one'; $('lDay').hidden = kindNow() !== 'rec'; $('lUntil').hidden = kindNow() !== 'rec' || !serverV6(); };
   sync(); if (isNew) $('fKind').onchange = sync; wireRemind();
   $('fDate').onchange = () => { if ($('fDate').value) $('fDay').value = dow($('fDate').value); };
   $('fCancel').onclick = closeDlg;
@@ -1526,7 +1547,7 @@ function editForm({ kind, it, ds, off }) {
       }
     }
     closeDlg();
-    if (isNew) await save([k2 === 'one' ? { type: 'add', date: $('fDate').value, ...v } : { type: 'add_recurring', weekday: +$('fDay').value, ...v }]);
+    if (isNew) await save([k2 === 'one' ? { type: 'add', date: $('fDate').value, ...v } : { type: 'add_recurring', weekday: +$('fDay').value, until: serverV6() && $('fUntil') ? $('fUntil').value : '', ...v }]);
     else if (k2 === 'one') await save([{ type: 'edit_item', itemId: it.id, date: $('fDate').value, ...v }]);
     else await saveRecEdit(it, ds, off, v);
   };
@@ -1801,7 +1822,7 @@ $('selDel').onclick = () => {
   openDlg('<h3>למחוק ' + ids.length + ' פריטים?</h3><div class="dlg-actions menu"><button class="btn danger" id="sdY">' + MI('🗑️') + 'כן, למחוק</button><button class="btn" id="sdN">' + MI('✕', 'bx') + 'ביטול</button></div>');
   dlg.classList.add('narrow');
   $('sdN').onclick = closeDlg;
-  $('sdY').onclick = async () => { closeDlg(); selStop(); await save(ids.map(id => ({ type: 'delete_item', itemId: id }))); };
+  $('sdY').onclick = async () => { closeDlg(); selStop(); await save(ids.map(id => delAct(id))); };
 };
 $('selMerge').onclick = () => {
   const its = [...SEL].map(id => DATA.items.find(i => i.id === id)).filter(Boolean).sort((a, b) => (a.date + timeKey(a.time)).localeCompare(b.date + timeKey(b.time)));
