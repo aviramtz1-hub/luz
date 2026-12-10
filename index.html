@@ -104,6 +104,8 @@
   .ovl { display: inline-block; background: #ffe8cc; color: #a24100; border: 1px solid #f5b878; border-radius: 999px; padding: 0 8px; font-size: 12px; font-weight: 700; vertical-align: middle; }
   .ovl.soft { background: transparent; color: var(--muted); border-color: var(--line); font-weight: 500; }
   .ovl-w { display: block; margin-top: 4px; padding: 6px 10px; background: #fff1de; color: #8a3b00; border-radius: 8px; font-size: 14px; border: 1px solid #f5c690; }
+  .sc-chips { display: flex; flex-wrap: nowrap; gap: 5px; margin: 0 0 8px; }
+  .sc-chips .tp-chip { flex: 1 1 auto; padding: 7px 6px; font-size: 14px; white-space: nowrap; direction: rtl; text-align: center; }
   .sc-list { margin: 8px 0 4px; }
   .sc-opt { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; margin: 7px 0; border-radius: 12px; border: 1px solid var(--line); cursor: pointer; }
   .sc-opt small { display: block; color: var(--muted); font-size: 13px; margin-top: 2px; }
@@ -1486,17 +1488,25 @@ function scopeDlg(ds, title) {
     openDlg(draw()); wire();
   });
 }
+let REC_SC = 'all';
+function scopeChips(ds) {
+  const six = serverV6(); REC_SC = 'one';
+  const opts = [['one', 'רק ב־' + shortD(ds)]].concat(six ? [['from', 'ב־' + shortD(ds) + ' והלאה']] : [], [['all', 'כל המופעים']]);
+  return '<div class="sc-chips" id="scChips">' + opts.map(o => '<button type="button" class="tp-chip' + (o[0] === REC_SC ? ' on' : '') + '" data-p="' + o[0] + '">' + o[1] + '</button>').join('') + '</div>';
+}
+function wireScopeChips() {
+  const box = $('scChips'); if (!box) return;
+  const apply = () => { box.querySelectorAll('.tp-chip').forEach(b => b.classList.toggle('on', b.dataset.p === REC_SC)); if ($('lDay')) $('lDay').hidden = REC_SC === 'one'; };
+  box.querySelectorAll('.tp-chip').forEach(b => b.onclick = () => { REC_SC = b.dataset.p; apply(); });
+  apply();
+}
 async function saveRecEdit(it, ds, off, v) {
-  const nw = +$('fDay').value;
-  const un = serverV6() && $('fUntil') ? $('fUntil').value : (it.until || '');
-  const unChanged = un !== (it.until || '');
-  const same = v.person === it.person && v.title === it.title && (v.time || '') === (it.time || '') && nw === it.weekday && !unChanged;
+  const nw = REC_SC === 'one' ? it.weekday : +$('fDay').value;
+  const same = v.person === it.person && v.title === it.title && (v.time || '') === (it.time || '') && nw === it.weekday;
   if (same) { closeDlg(); return; }
-  const allActs = () => [{ type: 'edit_recurring', recurringId: it.id, weekday: nw, ...v }].concat(unChanged ? [{ type: 'end_recurring', recurringId: it.id, until: un, quiet: true }] : []);
-  if (!ds) { closeDlg(); await save(allActs()); return; }
-  const sc = await scopeDlg(ds, it.title);
-  if (!sc) return;
-  if (sc === 'all' || (sc === 'from' && it.from && ds <= it.from)) { await save(allActs()); return; }
+  closeDlg();
+  const sc = ds ? REC_SC : 'all';
+  if (sc === 'all' || (sc === 'from' && it.from && ds <= it.from)) { await save([{ type: 'edit_recurring', recurringId: it.id, weekday: nw, ...v }]); return; }
   if (sc === 'one') {
     const acts = [];
     if (!off) acts.push({ type: 'cancel', recurringId: it.id, date: ds, quiet: true });
@@ -1504,28 +1514,27 @@ async function saveRecEdit(it, ds, off, v) {
     await save(acts); return;
   }
   const prev = addDays(ds, -1);
-  const add = { type: 'add_recurring', weekday: nw, from: ds, until: un, ...v, quiet: true };
+  const add = { type: 'add_recurring', weekday: nw, from: ds, ...v, quiet: true };
   if (serverV5()) add.remind = it.remind || 0;
   await save([{ type: 'end_recurring', recurringId: it.id, until: prev }, add]);
 }
 function editForm({ kind, it, ds, off }) {
   const isNew = !it; if (isNew) RM_VAL = 0;
   it = it || { person: '', title: '', time: '', date: DATA.today, weekday: dow(DATA.today) };
-  openDlg('<h3>' + (isNew ? 'הוספה ידנית' : 'עריכה') + '</h3><div class="form">' +
+  openDlg('<h3>' + (isNew ? 'הוספה ידנית' : 'עריכה') + '</h3>' + (!isNew && kind === 'rec' && ds ? scopeChips(ds) : '') + '<div class="form">' +
     (isNew ? '<label>סוג<select id="fKind"><option value="one">חד־פעמי</option><option value="rec">קבוע כל שבוע</option></select></label>' : '') +
     '<label id="lDate">תאריך<input id="fDate" type="date" value="' + esc(it.date || DATA.today) + '"></label>' +
-    '<label id="lUntil">עד תאריך (לא חובה)<input id="fUntil" type="date" value="' + esc(it.until || '') + '"></label>' +
     '<label id="lDay">יום<select id="fDay">' + DAYS.map((d, i) => '<option value="' + i + '"' + (i === it.weekday ? ' selected' : '') + '>' + d + '</option>').join('') + '</select></label>' +
     '<div class="fl">מי' + whoPicker('fWho', it.person, 'בחירה (לא חובה)') + '</div>' +
     '<label>מה<input id="fTitle" value="' + esc(it.title) + '"></label>' +
     timePicker(it.time) +
     '</div>' + (isNew && remindOn() ? remindHtml() : '') + '<div class="row"><button class="btn primary" id="fSave">שמירה</button><button class="btn" id="fCancel">ביטול</button></div>');
   const kindNow = () => isNew ? $('fKind').value : kind;
-  const sync = () => { $('lDate').hidden = kindNow() !== 'one'; $('lDay').hidden = kindNow() !== 'rec'; $('lUntil').hidden = kindNow() !== 'rec' || !serverV6(); };
+  const sync = () => { $('lDate').hidden = kindNow() !== 'one'; $('lDay').hidden = kindNow() !== 'rec'; };
   sync(); if (isNew) $('fKind').onchange = sync; wireRemind();
   $('fDate').onchange = () => { if ($('fDate').value) $('fDay').value = dow($('fDate').value); };
   $('fCancel').onclick = closeDlg;
-  wireTimePicker();
+  wireTimePicker(); wireScopeChips();
   $('fSave').onclick = async () => {
     const tp = readTimePicker(); if (tp.time === null) return;
     const v = { person: readWho(dlg), title: $('fTitle').value.trim(), time: tp.time };
@@ -1547,7 +1556,7 @@ function editForm({ kind, it, ds, off }) {
       }
     }
     closeDlg();
-    if (isNew) await save([k2 === 'one' ? { type: 'add', date: $('fDate').value, ...v } : { type: 'add_recurring', weekday: +$('fDay').value, until: serverV6() && $('fUntil') ? $('fUntil').value : '', ...v }]);
+    if (isNew) await save([k2 === 'one' ? { type: 'add', date: $('fDate').value, ...v } : { type: 'add_recurring', weekday: +$('fDay').value, ...v }]);
     else if (k2 === 'one') await save([{ type: 'edit_item', itemId: it.id, date: $('fDate').value, ...v }]);
     else await saveRecEdit(it, ds, off, v);
   };
