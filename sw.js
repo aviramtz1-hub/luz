@@ -24,7 +24,7 @@ self.addEventListener('fetch', e => {
 // כך פרטי הלו"ז לא עוברים דרך שרתים חיצוניים. אם השאלה נכשלת, מוצגת הודעה כללית.
 self.window = self; try { importScripts('config.js'); } catch (e) {}
 async function pushContent() {
-  const generic = { title: 'הלו"ז שלנו', body: 'יש עדכון חדש בלו"ז. לחצו כדי לראות.', tag: 'luz-update', sticky: true };
+  const generic = { title: 'הלו״ז שלנו', body: 'יש עדכון חדש בלו"ז. לחצו כדי לראות.', tag: 'luz-update', sticky: true };
   try {
     const c = await caches.open('cfg'); const r = await c.match('cfg'); if (!r || !self.LUZ_API) return generic;
     const cfg = await r.json(); if (!cfg.k) return generic;

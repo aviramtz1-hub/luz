@@ -2,9 +2,9 @@
 <html lang="he" dir="rtl">
 <head>
 <base target="_top">
-<title>הלו&quot;ז שלנו</title>
-<meta name="application-name" content="הלו&quot;ז שלנו">
-<meta name="apple-mobile-web-app-title" content="הלו&quot;ז שלנו">
+<title>הלו״ז שלנו</title>
+<meta name="application-name" content="הלו״ז שלנו">
+<meta name="apple-mobile-web-app-title" content="הלו״ז שלנו">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-192.png">
@@ -350,11 +350,11 @@
 </head>
 <body>
 <div id="selBar"><div class="cnt" id="selCnt"></div><div class="row"><button class="btn primary" id="selMerge">🔗 לאחד</button><button class="btn danger" id="selDel">🗑️ מחיקה</button><button class="btn" id="selCancel">ביטול</button></div></div>
-<div id="splash"><div class="sname">הלו"ז שלנו נפתח…</div></div>
+<div id="splash"><div class="sname">הלו״ז שלנו נפתח…</div></div>
 <div id="busy"></div><div id="busyPill">מעדכן…</div>
 <div class="app">
   <header>
-    <h1>הלו"ז שלנו</h1>
+    <h1>הלו״ז שלנו</h1>
     <button class="btn small" id="btnMe" hidden></button>
     <button class="btn small" id="btnFind" aria-label="חיפוש" title="חיפוש"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg></button>
     <button class="btn small" id="btnFilter" aria-label="סינון לפי אדם" title="סינון לפי אדם"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 5h18l-7 8v6l-4-2v-4z"/></svg></button>
@@ -1889,7 +1889,7 @@ $('weeks').addEventListener('click', e => { const b = e.target.closest('.item');
 
 if (STANDALONE && !K) {
   hideSplash();
-  document.querySelector('.app').innerHTML = '<div style="padding:32px 16px;text-align:center"><h2>הלו"ז שלנו</h2><p>הדביקו את הקוד המשפחתי (או פתחו את הקישור המלא):</p><input id="kIn" style="font-size:18px;padding:10px;width:80%;max-width:320px;direction:ltr;text-align:center"><br><br><button class="btn primary" id="kGo">כניסה</button></div>';
+  document.querySelector('.app').innerHTML = '<div style="padding:32px 16px;text-align:center"><h2>הלו״ז שלנו</h2><p>הדביקו את הקוד המשפחתי (או פתחו את הקישור המלא):</p><input id="kIn" style="font-size:18px;padding:10px;width:80%;max-width:320px;direction:ltr;text-align:center"><br><br><button class="btn primary" id="kGo">כניסה</button></div>';
   document.getElementById('kGo').onclick = () => { const v = document.getElementById('kIn').value.trim(); if (v) { try { localStorage.setItem('familyCode', v); } catch (e) {} location.href = location.pathname + '?k=' + encodeURIComponent(v); } };
 } else {
   let booted = false, post = false;
