@@ -1515,7 +1515,7 @@ async function saveRecEdit(it, ds, off, v) {
   if (sc === 'one') {
     const acts = [];
     if (!off) acts.push({ type: 'cancel', recurringId: it.id, date: ds, quiet: true });
-    acts.push({ type: 'add', date: ds, ...v, remind: rm, quiet: true });
+    acts.push({ type: 'add', date: ds, ...v, remind: rm, recurringId: it.id, quiet: true });
     await save(acts); return;
   }
   const prev = addDays(ds, -1);
