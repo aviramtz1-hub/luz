@@ -161,6 +161,8 @@
   #btnUndo:disabled { opacity: .35; cursor: default; }
   .delby { font-size: 12px; text-decoration: none; display: inline-block; color: var(--muted); border: 1px dashed var(--line); border-radius: 6px; padding: 0 6px; margin-inline-start: 4px; }
   .item.off { text-decoration: line-through; color: var(--muted); }
+  .ad { color: #1a5fd0; font-weight: 700; }
+  s.dl { color: #c92a2a; }
   .item.busy-edit, .item.busy-del { position: relative; border-radius: 8px; animation: busyGlow 1.2s ease-in-out infinite; background: linear-gradient(100deg, transparent 30%, var(--busy-sh) 50%, transparent 70%) 0 0/250% 100% no-repeat, var(--busy-bg); }
   .item.busy-edit { --busy: #f08c00; --busy-bg: rgba(240,140,0,.08); --busy-sh: rgba(240,140,0,.28); }
   .item.busy-del  { --busy: #e03131; --busy-bg: rgba(224,49,49,.07); --busy-sh: rgba(224,49,49,.25); }
@@ -502,6 +504,16 @@ function dayEntriesAll(ds, withDel) {
   const cancels = new Set(DATA.items.filter(i => i.type === 'cancel' && i.date === ds).map(i => i.recurringId));
   const rec = DATA.recurring.filter(r => recOn(r, ds)).map(r => ({ kind: 'rec', id: r.id, person: r.person, title: r.title, time: r.time, off: cancels.has(r.id), date: ds, by: r.by, ts: r.ts, remind: r.remind }));
   const one = DATA.items.filter(i => i.type === 'oneoff' && i.date === ds).map(i => ({ kind: 'one', id: i.id, person: i.person, title: i.title, time: i.time, date: ds, by: i.by, ts: i.ts, remind: i.remind }));
+  // מופע ערוך של קבוע: שורה אחת שמראה מה השתנה, במקום שתי שורות
+  const cancelTs = {}; DATA.items.forEach(i => { if (i.type === 'cancel' && i.date === ds && i.ts) cancelTs[i.ts] = i.recurringId; });
+  const replaced = new Set();
+  one.forEach(e => {
+    const src = DATA.items.find(i => i.id === e.id);
+    const rid = (src && src.recurringId) || cancelTs[e.ts];
+    const r = rid && rec.find(x => x.id === rid && x.off);
+    if (r && !replaced.has(r.id)) { replaced.add(r.id); e.orig = { person: r.person, title: r.title, time: r.time }; }
+  });
+  for (let k = rec.length - 1; k >= 0; k--) if (replaced.has(rec[k].id)) rec.splice(k, 1);
   const del = false ? DATA.items.filter(i => i.type === 'deleted' && i.date === ds && i.delTs && Date.now() - i.delTs < 3 * 86400000).map(i => ({ kind: 'del', id: i.id, person: i.person, title: i.title, time: i.time, off: true, date: ds, by: i.delBy, ts: i.delTs })) : [];
   const all = rec.concat(one, del).sort((a, b) => timeKey(a.time) - timeKey(b.time));
   markClashes(all);
@@ -543,13 +555,33 @@ function bdayHtml(ds) {
 function esc(s) { return String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
 function isNew(e) { return !!(e.by && e.by !== ME() && e.ts > (DATA.seen || 0)); }
 // שורת אירוע בלוח: עמודת כוכב קבועה בימין (כך הטקסט מיושר), והתג "חופף" בצד שמאל
+function wdiff(a, b) {
+  const tok = t => String(t || '').match(/[^\s,.;:!?()]+|[,.;:!?()]/g) || [];
+  const x = tok(a), y = tok(b);
+  const L = Array.from({ length: x.length + 1 }, () => new Array(y.length + 1).fill(0));
+  for (let i = x.length - 1; i >= 0; i--) for (let j = y.length - 1; j >= 0; j--) L[i][j] = x[i] === y[j] ? L[i + 1][j + 1] + 1 : Math.max(L[i + 1][j], L[i][j + 1]);
+  const out = []; let i = 0, j = 0;
+  while (i < x.length || j < y.length) {
+    if (i < x.length && j < y.length && x[i] === y[j]) { out.push([y[j], esc(y[j])]); i++; j++; }
+    else if (j < y.length && (i >= x.length || L[i][j + 1] >= L[i + 1][j])) { out.push([y[j], '<span class="ad">' + esc(y[j]) + '</span>']); j++; }
+    else { out.push([x[i], '<s class="dl">' + esc(x[i]) + '</s>']); i++; }
+  }
+  return out.map((t, k) => (k && !/^[,.;:!?)]$/.test(t[0]) && out[k - 1][0] !== '(' ? ' ' : '') + t[1]).join('');
+}
+function entParts(e) {
+  const o = e.orig;
+  if (!o) return (e.person ? '<span class="who">' + esc(e.person) + '</span> ' : '') + esc(e.title) + (e.time ? ' <span class="t">' + esc(e.time) + '</span>' : '');
+  const who = (e.person || o.person) ? (e.person === o.person ? esc(e.person) : wdiff(o.person, e.person)) : '';
+  const tm = (o.time || '') === (e.time || '') ? (e.time ? esc(e.time) : '') : (o.time ? '<s class="dl">' + esc(o.time) + '</s>' : '') + (o.time && e.time ? ' ' : '') + (e.time ? '<span class="ad">' + esc(e.time) + '</span>' : '');
+  return (who ? '<span class="who">' + who + '</span> ' : '') + (e.title === o.title ? esc(e.title) : wdiff(o.title, e.title)) + (tm ? ' <span class="t">' + tm + '</span>' : '');
+}
 function rowItem(e) {
   return '<span class="gut">' + (e.kind === 'del' ? '🗑' : e.kind === 'one' ? '★' : '') + '</span><span class="tx">' + (isNew(e) ? '<span class="new">חדש</span> ' : '') +
-    (e.person ? '<span class="who">' + esc(e.person) + '</span> ' : '') + esc(e.title) + (e.time ? ' <span class="t">' + esc(e.time) + '</span>' : '') + (e.remind ? ' <span class="bell" title="תזכורת">🔔</span>' : '') + (e.kind === 'del' ? ' <span class="delby">הוסר' + (e.by ? ' ע״י ' + esc(e.by) : '') + '</span>' : '') + '</span>' +
+    entParts(e) + (e.remind ? ' <span class="bell" title="תזכורת">🔔</span>' : '') + (e.kind === 'del' ? ' <span class="delby">הוסר' + (e.by ? ' ע״י ' + esc(e.by) : '') + '</span>' : '') + '</span>' +
     (e.clash ? '<span class="ovl' + (e.strong ? '' : ' soft') + '" title="חופף עם: ' + esc(e.clash) + '">חופף</span>' : '');
 }
 function line(e) {
-  return (e.clash ? '<span class="ovl' + (e.strong ? '' : ' soft') + '" title="חופף עם: ' + esc(e.clash) + '">חופף</span> ' : '') + (isNew(e) ? '<span class="new">חדש</span> ' : '') + (e.person ? '<span class="who">' + esc(e.person) + '</span> ' : '') + esc(e.title) + (e.time ? ' <span class="t">' + esc(e.time) + '</span>' : '') + (e.remind ? ' <span class="bell" title="תזכורת">🔔</span>' : '');
+  return (e.clash ? '<span class="ovl' + (e.strong ? '' : ' soft') + '" title="חופף עם: ' + esc(e.clash) + '">חופף</span> ' : '') + (isNew(e) ? '<span class="new">חדש</span> ' : '') + entParts(e) + (e.remind ? ' <span class="bell" title="תזכורת">🔔</span>' : '');
 }
 
 // ---------- agenda (sent to the model so it can answer questions) ----------
