@@ -1545,6 +1545,17 @@ function editForm({ kind, it, ds, off }) {
     const v = { person: readWho(dlg), title: $('fTitle').value.trim(), time: tp.time };
     if (remindOn()) { const r = readRemind(); if (r && (r === -1 || span(v.time))) v.remind = r; else if (!isNew) v.remind = 0; }
     if (!v.title) { $('fTitle').focus(); return; }
+    if (remindOn() && RM_VAL && RM_VAL !== -1 && !span(v.time) && !$('fSave').dataset.noRm) {
+      const old = $('rmWarn'); if (old) old.remove();
+      const w = document.createElement('div'); w.className = 'ovl-w'; w.id = 'rmWarn'; w.style.margin = '10px 0 0';
+      const rl = { 30: 'חצי שעה', 60: 'שעה', 1440: 'יום', 2880: 'יומיים' }[RM_VAL] || mlabel(RM_VAL);
+      w.innerHTML = '⏰ בחרת בתזכורת ' + rl + ' לפני, ' + (isNew || !span(it.time) ? 'אבל לאירוע אין שעה' : 'אך מחקת את השעה') + '. בלי שעה התזכורת לא תפעל.' +
+        '<div class="row" style="margin-top:8px"><button class="btn primary" id="rmWOk">אישור</button><button class="btn" id="rmWBack">להמשיך עריכה</button></div>';
+      $('fSave').closest('.row').before(w);
+      $('rmWBack').onclick = () => w.remove();
+      $('rmWOk').onclick = () => { $('fSave').dataset.noRm = '1'; w.remove(); $('fSave').click(); };
+      return;
+    }
     if (isNew && !v.person && !$('fSave').dataset.noWho) {
       if (await askNoWho() === 'add') { openFirstWho(dlg); return; }
       $('fSave').dataset.noWho = '1';
