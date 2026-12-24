@@ -530,7 +530,7 @@ function dayEntriesAll(ds, withDel) {
     const m = DATA.items.find(i => i.type === 'oneoff' && i.recurringId === e.id && i.ts === c.ts && i.date !== ds);
     if (m) e.movedTo = m.date;
   });
-  for (let k = rec.length - 1; k >= 0; k--) if (replaced.has(rec[k].id) || (rec[k].movedTo && MOVE_LOOK !== 1)) rec.splice(k, 1);
+  for (let k = rec.length - 1; k >= 0; k--) if (replaced.has(rec[k].id)) rec.splice(k, 1);
   const del = false ? DATA.items.filter(i => i.type === 'deleted' && i.date === ds && i.delTs && Date.now() - i.delTs < 3 * 86400000).map(i => ({ kind: 'del', id: i.id, person: i.person, title: i.title, time: i.time, off: true, date: ds, by: i.delBy, ts: i.delTs })) : [];
   const all = rec.concat(one, del).sort((a, b) => timeKey(a.time) - timeKey(b.time));
   markClashes(all);
@@ -592,8 +592,7 @@ function entParts(e) {
   const tm = (o.time || '') === (e.time || '') ? (e.time ? esc(e.time) : '') : (o.time ? '<s class="dl">' + esc(o.time) + '</s>' : '') + (o.time && e.time ? ' ' : '') + (e.time ? '<span class="ad">' + esc(e.time) + '</span>' : '');
   return (who ? '<span class="who">' + who + '</span> ' : '') + (e.title === o.title ? esc(e.title) : wdiff(o.title, e.title)) + (tm ? ' <span class="t">' + tm + '</span>' : '');
 }
-const mvTag = e => e.movedTo && MOVE_LOOK === 1 ? ' <span class="mv">הועבר ל־' + DAYS_SHORT[dow(e.movedTo)] + ' ' + short(e.movedTo) + '</span>' : e.movedFrom && MOVE_LOOK !== 3 ? ' <span class="mv">הועבר מ־' + DAYS_SHORT[dow(e.movedFrom)] + ' ' + short(e.movedFrom) + '</span>' : '';
-let MOVE_LOOK = 1;
+const mvTag = e => e.movedTo ? ' <span class="mv">הועבר ל־' + DAYS_SHORT[dow(e.movedTo)] + ' ' + short(e.movedTo) + '</span>' : e.movedFrom ? ' <span class="mv">הועבר מ־' + DAYS_SHORT[dow(e.movedFrom)] + ' ' + short(e.movedFrom) + '</span>' : '';
 function rowItem(e) {
   return '<span class="gut">' + (e.kind === 'del' ? '🗑' : e.kind === 'one' ? '★' : '') + '</span><span class="tx">' + (isNew(e) ? '<span class="new">חדש</span> ' : '') +
     entParts(e) + mvTag(e) + (e.remind ? ' <span class="bell" title="תזכורת">🔔</span>' : '') + (e.kind === 'del' ? ' <span class="delby">הוסר' + (e.by ? ' ע״י ' + esc(e.by) : '') + '</span>' : '') + '</span>' +
