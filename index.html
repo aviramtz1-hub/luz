@@ -163,6 +163,9 @@
   .item.off { text-decoration: line-through; color: var(--muted); }
   .ad { color: #1a5fd0; font-weight: 700; }
   s.dl { color: #c92a2a; }
+  .mv { display: inline-block; font-size: .78em; font-weight: 600; color: #1a5fd0; background: #e8f0fd; border-radius: 6px; padding: 0 5px; text-decoration: none; white-space: nowrap; }
+  .mv-note { font-size: 14px; color: #1a5fd0; background: #e8f0fd; border-radius: 8px; padding: 6px 10px; }
+  .item.off .mv { color: var(--muted); background: #eef0f3; }
   .item.busy-edit, .item.busy-del { position: relative; border-radius: 8px; animation: busyGlow 1.2s ease-in-out infinite; background: linear-gradient(100deg, transparent 30%, var(--busy-sh) 50%, transparent 70%) 0 0/250% 100% no-repeat, var(--busy-bg); }
   .item.busy-edit { --busy: #f08c00; --busy-bg: rgba(240,140,0,.08); --busy-sh: rgba(240,140,0,.28); }
   .item.busy-del  { --busy: #e03131; --busy-bg: rgba(224,49,49,.07); --busy-sh: rgba(224,49,49,.25); }
@@ -513,7 +516,21 @@ function dayEntriesAll(ds, withDel) {
     const r = rid && rec.find(x => x.id === rid && x.off);
     if (r && !replaced.has(r.id)) { replaced.add(r.id); e.orig = { person: r.person, title: r.title, time: r.time }; }
   });
-  for (let k = rec.length - 1; k >= 0; k--) if (replaced.has(rec[k].id)) rec.splice(k, 1);
+  // מופע של קבוע שהועבר לתאריך אחר: מקשרים בין הביטול ביום המקורי לחד־פעמי ביום החדש
+  one.forEach(e => {
+    if (e.orig) return;
+    const src = DATA.items.find(i => i.id === e.id); if (!src || !src.recurringId || !e.ts) return;
+    const c = DATA.items.find(i => i.type === 'cancel' && i.recurringId === src.recurringId && i.ts === e.ts && i.date !== ds);
+    const r = c && DATA.recurring.find(x => x.id === src.recurringId);
+    if (r) { e.movedFrom = c.date; e.orig = { person: r.person, title: r.title, time: r.time }; }
+  });
+  rec.forEach(e => {
+    if (!e.off) return;
+    const c = DATA.items.find(i => i.type === 'cancel' && i.recurringId === e.id && i.date === ds); if (!c || !c.ts) return;
+    const m = DATA.items.find(i => i.type === 'oneoff' && i.recurringId === e.id && i.ts === c.ts && i.date !== ds);
+    if (m) e.movedTo = m.date;
+  });
+  for (let k = rec.length - 1; k >= 0; k--) if (replaced.has(rec[k].id) || (rec[k].movedTo && MOVE_LOOK !== 1)) rec.splice(k, 1);
   const del = false ? DATA.items.filter(i => i.type === 'deleted' && i.date === ds && i.delTs && Date.now() - i.delTs < 3 * 86400000).map(i => ({ kind: 'del', id: i.id, person: i.person, title: i.title, time: i.time, off: true, date: ds, by: i.delBy, ts: i.delTs })) : [];
   const all = rec.concat(one, del).sort((a, b) => timeKey(a.time) - timeKey(b.time));
   markClashes(all);
@@ -575,13 +592,15 @@ function entParts(e) {
   const tm = (o.time || '') === (e.time || '') ? (e.time ? esc(e.time) : '') : (o.time ? '<s class="dl">' + esc(o.time) + '</s>' : '') + (o.time && e.time ? ' ' : '') + (e.time ? '<span class="ad">' + esc(e.time) + '</span>' : '');
   return (who ? '<span class="who">' + who + '</span> ' : '') + (e.title === o.title ? esc(e.title) : wdiff(o.title, e.title)) + (tm ? ' <span class="t">' + tm + '</span>' : '');
 }
+const mvTag = e => e.movedTo && MOVE_LOOK === 1 ? ' <span class="mv">הועבר ל־' + DAYS_SHORT[dow(e.movedTo)] + ' ' + short(e.movedTo) + '</span>' : e.movedFrom && MOVE_LOOK !== 3 ? ' <span class="mv">הועבר מ־' + DAYS_SHORT[dow(e.movedFrom)] + ' ' + short(e.movedFrom) + '</span>' : '';
+let MOVE_LOOK = 1;
 function rowItem(e) {
   return '<span class="gut">' + (e.kind === 'del' ? '🗑' : e.kind === 'one' ? '★' : '') + '</span><span class="tx">' + (isNew(e) ? '<span class="new">חדש</span> ' : '') +
-    entParts(e) + (e.remind ? ' <span class="bell" title="תזכורת">🔔</span>' : '') + (e.kind === 'del' ? ' <span class="delby">הוסר' + (e.by ? ' ע״י ' + esc(e.by) : '') + '</span>' : '') + '</span>' +
+    entParts(e) + mvTag(e) + (e.remind ? ' <span class="bell" title="תזכורת">🔔</span>' : '') + (e.kind === 'del' ? ' <span class="delby">הוסר' + (e.by ? ' ע״י ' + esc(e.by) : '') + '</span>' : '') + '</span>' +
     (e.clash ? '<span class="ovl' + (e.strong ? '' : ' soft') + '" title="חופף עם: ' + esc(e.clash) + '">חופף</span>' : '');
 }
 function line(e) {
-  return (e.clash ? '<span class="ovl' + (e.strong ? '' : ' soft') + '" title="חופף עם: ' + esc(e.clash) + '">חופף</span> ' : '') + (isNew(e) ? '<span class="new">חדש</span> ' : '') + entParts(e) + (e.remind ? ' <span class="bell" title="תזכורת">🔔</span>' : '');
+  return (e.clash ? '<span class="ovl' + (e.strong ? '' : ' soft') + '" title="חופף עם: ' + esc(e.clash) + '">חופף</span> ' : '') + (isNew(e) ? '<span class="new">חדש</span> ' : '') + entParts(e) + mvTag(e) + (e.remind ? ' <span class="bell" title="תזכורת">🔔</span>' : '');
 }
 
 // ---------- agenda (sent to the model so it can answer questions) ----------
@@ -1527,17 +1546,26 @@ function scopeChips(ds) {
   const opts = [['one', 'רק ב־' + shortD(ds)]].concat(six ? [['from', 'ב־' + shortD(ds) + ' והלאה']] : [], [['all', 'כל המופעים']]);
   return '<div class="sc-chips" id="scChips">' + opts.map(o => '<button type="button" class="tp-chip' + (o[0] === REC_SC ? ' on' : '') + '" data-p="' + o[0] + '">' + o[1] + '</button>').join('') + '</div>';
 }
+// הערה קטנה בטופס כשמשנים תאריך של מופע אחד: מאיזה יום לאיזה יום
+let MV_FROM = '';
+function mvNote() {
+  const n = $('mvNote'); if (!n) return;
+  const d = $('fDate') && $('fDate').value;
+  const on = REC_SC === 'one' && MV_FROM && d && d !== MV_FROM;
+  n.hidden = !on; if (on) n.innerHTML = 'יועבר מיום ' + DAYS[dow(MV_FROM)] + ' ' + short(MV_FROM) + ' ליום <b>' + DAYS[dow(d)] + ' ' + short(d) + '</b>. שאר השבועות נשארים כמו שהיו.';
+}
 function wireScopeChips() {
   const box = $('scChips'); if (!box) return;
-  const apply = () => { box.querySelectorAll('.tp-chip').forEach(b => b.classList.toggle('on', b.dataset.p === REC_SC)); if ($('lDay')) $('lDay').hidden = REC_SC === 'one'; };
+  const apply = () => { box.querySelectorAll('.tp-chip').forEach(b => b.classList.toggle('on', b.dataset.p === REC_SC)); if ($('lDay')) $('lDay').hidden = REC_SC === 'one'; if ($('lDate')) $('lDate').hidden = REC_SC !== 'one'; mvNote(); };
   box.querySelectorAll('.tp-chip').forEach(b => b.onclick = () => { REC_SC = b.dataset.p; apply(); });
   apply();
 }
 async function saveRecEdit(it, ds, off, v) {
   const nw = REC_SC === 'one' ? it.weekday : +$('fDay').value;
+  const nd = (REC_SC === 'one' && $('fDate') && $('fDate').value) || ds;
   const rm = v.remind === undefined ? (it.remind || 0) : v.remind;
   const rmSame = rm === (it.remind || 0);
-  const same = v.person === it.person && v.title === it.title && (v.time || '') === (it.time || '') && nw === it.weekday && rmSame;
+  const same = v.person === it.person && v.title === it.title && (v.time || '') === (it.time || '') && nw === it.weekday && nd === ds && rmSame;
   if (same) { closeDlg(); return; }
   closeDlg();
   delete v.remind;
@@ -1547,7 +1575,7 @@ async function saveRecEdit(it, ds, off, v) {
   if (sc === 'one') {
     const acts = [];
     if (!off) acts.push({ type: 'cancel', recurringId: it.id, date: ds, quiet: true });
-    acts.push({ type: 'add', date: ds, ...v, remind: rm, recurringId: it.id, quiet: true });
+    acts.push({ type: 'add', date: nd, ...v, remind: rm, recurringId: it.id, quiet: true });
     await save(acts); return;
   }
   const prev = addDays(ds, -1);
@@ -1556,11 +1584,11 @@ async function saveRecEdit(it, ds, off, v) {
   await save([{ type: 'end_recurring', recurringId: it.id, until: prev }, add]);
 }
 function editForm({ kind, it, ds, off }) {
-  const isNew = !it; RM_VAL = isNew ? 0 : (it.remind || 0);
+  const isNew = !it; RM_VAL = isNew ? 0 : (it.remind || 0); MV_FROM = !isNew && kind === 'rec' && ds ? ds : '';
   it = it || { person: '', title: '', time: '', date: DATA.today, weekday: dow(DATA.today) };
   openDlg('<h3>' + (isNew ? 'הוספה ידנית' : 'עריכה') + '</h3>' + (!isNew && kind === 'rec' && ds ? scopeChips(ds) : '') + '<div class="form">' +
     (isNew ? '<label>סוג<select id="fKind"><option value="one">חד־פעמי</option><option value="rec">קבוע כל שבוע</option></select></label>' : '') +
-    '<label id="lDate">תאריך<input id="fDate" type="date" value="' + esc(it.date || DATA.today) + '"></label>' +
+    '<label id="lDate">תאריך<input id="fDate" type="date" value="' + esc(MV_FROM || it.date || DATA.today) + '"></label>' + '<div class="mv-note" id="mvNote" hidden></div>' +
     '<label id="lDay">יום<select id="fDay">' + DAYS.map((d, i) => '<option value="' + i + '"' + (i === it.weekday ? ' selected' : '') + '>' + d + '</option>').join('') + '</select></label>' +
     '<div class="fl">מי' + whoPicker('fWho', it.person, 'בחירה (לא חובה)') + '</div>' +
     '<label>מה<input id="fTitle" value="' + esc(it.title) + '"></label>' +
@@ -1569,7 +1597,7 @@ function editForm({ kind, it, ds, off }) {
   const kindNow = () => isNew ? $('fKind').value : kind;
   const sync = () => { $('lDate').hidden = kindNow() !== 'one'; $('lDay').hidden = kindNow() !== 'rec'; };
   sync(); if (isNew) $('fKind').onchange = sync; wireRemind();
-  $('fDate').onchange = () => { if ($('fDate').value) $('fDay').value = dow($('fDate').value); };
+  $('fDate').onchange = () => { if ($('fDate').value && !MV_FROM) $('fDay').value = dow($('fDate').value); mvNote(); };
   $('fCancel').onclick = closeDlg;
   wireTimePicker(); wireScopeChips();
   $('fSave').onclick = async () => {
