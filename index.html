@@ -176,6 +176,21 @@
   #splash.out { opacity: 0; pointer-events: none; }
   #splash .sname { color: var(--muted); font-size: 15px; }
   #busy { position: fixed; top: 0; left: 0; right: 0; height: 3px; z-index: 9000; background: linear-gradient(90deg, transparent, var(--accent), transparent); background-size: 40% 100%; background-repeat: no-repeat; animation: bslide 1s linear infinite; display: none; }
+  #pw { position: fixed; inset: 0; z-index: 9600; display: none; align-items: center; justify-content: center; background: rgba(0,0,0,.45); }
+  #pw.on { display: flex; }
+  #pw .pw-card { width: min(320px, calc(100vw - 40px)); background: #fff; color: #222; border-radius: 18px; padding: 18px; text-align: center; box-shadow: 0 10px 40px rgba(0,0,0,.3); }
+  #pw img { width: 110px; height: 150px; object-fit: cover; border-radius: 8px; border: 1px solid #ddd; display: block; margin: 0 auto; }
+  #pw .pw-q { background: #f4f4f0; border-radius: 10px; padding: 8px 10px; font-size: 14px; color: #555; max-height: 66px; overflow: hidden; text-align: right; line-height: 1.4; }
+  #pw h3 { margin: 12px 0 8px; font-size: 19px; }
+  #pw .pw-steps { text-align: right; font-size: 15px; line-height: 1.9; margin: 0 auto 6px; width: max-content; max-width: 100%; }
+  #pw .pw-steps div::before { display: inline-block; width: 20px; text-align: center; margin-left: 4px; }
+  #pw .s-done { color: #1a8a3a; } #pw .s-done::before { content: '✓'; }
+  #pw .s-now { color: #1a5fd0; font-weight: 700; } #pw .s-now::before { content: ''; width: 12px !important; height: 12px; margin: 0 4px 0 8px !important; border: 2.5px solid #b9d0f5; border-top-color: #1a5fd0; border-radius: 50%; vertical-align: -1px; animation: pwspin .8s linear infinite; }
+  #pw .s-wait { color: #aaa; } #pw .s-wait::before { content: '○'; }
+  @keyframes pwspin { to { transform: rotate(360deg); } }
+  @media (prefers-reduced-motion: reduce) { #pw .s-now::before { animation: none; } }
+  #pw .pw-sec { color: #777; font-size: 13px; margin-bottom: 12px; min-height: 18px; }
+  #pw .pw-sec.slow { color: #b35c00; }
   #busyPill { position: fixed; bottom: 22px; left: 50%; transform: translateX(-50%); z-index: 9001; background: #222; color: #fff; padding: 8px 16px; border-radius: 20px; font-size: 14px; display: none; box-shadow: 0 4px 14px rgba(0,0,0,.25); }
   body.isbusy #busy, body.isbusy #busyPill { display: block; }
   body.selmode .item:not(.one) { opacity: .45; }
@@ -356,7 +371,7 @@
 <body>
 <div id="selBar"><div class="cnt" id="selCnt"></div><div class="row"><button class="btn primary" id="selMerge">🔗 לאחד</button><button class="btn danger" id="selDel">🗑️ מחיקה</button><button class="btn" id="selCancel">ביטול</button></div></div>
 <div id="splash"><div class="sname">הלו״ז שלנו נפתח…</div></div>
-<div id="busy"></div><div id="busyPill">מעדכן…</div>
+<div id="pw"><div class="pw-card"><div id="pwPrev"></div><h3 id="pwTitle"></h3><div class="pw-steps"><div id="pwS1"></div><div id="pwS2"></div><div id="pwS3"></div></div><div class="pw-sec" id="pwSec"></div><button class="btn" id="pwCancel">ביטול</button></div></div><div id="busy"></div><div id="busyPill">מעדכן…</div>
 <div class="app">
   <header>
     <h1>הלו״ז שלנו</h1>
@@ -682,21 +697,49 @@ function runCancelable(promise, ms) {
   });
 }
 
+// חלון "קורא את ההודעה": מראה מה נקלט, באיזה שלב, וכמה זמן עבר
+let PW_T = null, PW_URL = '';
+function pwStep(n) { [1, 2, 3].forEach(i => { $('pwS' + i).className = i < n ? 's-done' : i === n ? 's-now' : 's-wait'; }); }
+function pwOpen(kind, src) {
+  const img = kind === 'img';
+  if (PW_URL) { URL.revokeObjectURL(PW_URL); PW_URL = ''; }
+  if (img && src) { PW_URL = URL.createObjectURL(src); $('pwPrev').innerHTML = '<img alt="">'; $('pwPrev').firstChild.src = PW_URL; }
+  else $('pwPrev').innerHTML = src ? '<div class="pw-q">' + esc(src) + '</div>' : '';
+  $('pwTitle').textContent = img ? 'קורא את ההודעה…' : 'מבין מה כתבת…';
+  $('pwS1').textContent = img ? 'התמונה התקבלה' : 'הטקסט התקבל';
+  $('pwS2').textContent = img ? 'קורא ומבין מה כתוב' : 'מבין מה צריך לעשות';
+  $('pwS3').textContent = 'מכין לאישור שלך';
+  pwStep(img ? 1 : 2);
+  const t0 = Date.now(), usual = img ? 15 : 10;
+  const tick = () => {
+    const n = Math.floor((Date.now() - t0) / 1000), el = $('pwSec');
+    el.classList.toggle('slow', n > 30);
+    el.textContent = n < 2 ? '' : n > 30 ? 'לוקח יותר מהרגיל (כנראה עומס אצל גוגל). עוד רגע…' : 'עוברות ' + n + ' שניות · בדרך כלל עד ' + usual;
+  };
+  tick(); clearInterval(PW_T); PW_T = setInterval(tick, 1000);
+  $('pw').classList.add('on');
+}
+function pwClose() { clearInterval(PW_T); $('pw').classList.remove('on'); if (PW_URL) { URL.revokeObjectURL(PW_URL); PW_URL = ''; } }
+async function pwDone() { pwStep(3); await new Promise(r => setTimeout(r, 350)); pwClose(); }
+$('pwCancel').onclick = () => { if (CANCEL) CANCEL(); pwClose(); };
+
 async function submitText() {
   const text = $('txt').value.trim();
   if (!text) return;
-  showErr(''); busy(true, 'מבין…');
-  try { showConfirm(await runCancelable(call('parseInput', text, '', '', agendaText(looksLikeQuestion(text) ? 60 : 21)))); }
-  catch (e) { if (e.message !== '__cancel__') showErr(e.message || String(e)); }
+  showErr(''); busy(true, 'מבין…'); pwOpen('txt', text);
+  try { const r = await runCancelable(callQuiet('parseInput', text, '', '', agendaText(looksLikeQuestion(text) ? 60 : 21))); await pwDone(); showConfirm(r); }
+  catch (e) { pwClose(); if (e.message !== '__cancel__') showErr(e.message || String(e)); }
   finally { busy(false); }
 }
 
 async function submitPhoto(file) {
-  showErr(''); busy(true, 'קורא את התמונה…');
+  showErr(''); busy(true, 'קורא את התמונה…'); pwOpen('img', file);
   try {
     const { data, mime } = await shrinkImage(file);
-    showConfirm(await runCancelable(call('parseInput', $('txt').value.trim(), data, mime, agendaText(21)), 90000));
-  } catch (e) { if (e.message !== '__cancel__') showErr(e.message || String(e)); }
+    pwStep(2);
+    const r = await runCancelable(callQuiet('parseInput', $('txt').value.trim(), data, mime, agendaText(21)), 90000);
+    await pwDone(); showConfirm(r);
+  } catch (e) { pwClose(); if (e.message !== '__cancel__') showErr(e.message || String(e)); }
   finally { busy(false); $('file').value = ''; $('fileCam').value = ''; }
 }
 
@@ -704,11 +747,12 @@ function shrinkImage(file) {
   return new Promise((res, rej) => {
     const img = new Image();
     img.onload = () => {
-      const max = 1600, s = Math.min(1, max / Math.max(img.width, img.height));
+      // כמעט בגודל המקורי: מקטינים רק תמונות ענקיות, כדי שטקסט קטן יישאר קריא
+      const s = Math.min(1, 5000 / Math.max(img.width, img.height), Math.sqrt(5e6 / (img.width * img.height)));
       const c = document.createElement('canvas');
       c.width = Math.round(img.width * s); c.height = Math.round(img.height * s);
       c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
-      res({ data: c.toDataURL('image/jpeg', 0.85).split(',')[1], mime: 'image/jpeg' });
+      res({ data: c.toDataURL('image/jpeg', 0.88).split(',')[1], mime: 'image/jpeg' });
       URL.revokeObjectURL(img.src);
     };
     img.onerror = () => rej(new Error('לא הצלחתי לפתוח את התמונה'));
