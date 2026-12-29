@@ -1221,6 +1221,7 @@ function settings() {
     '<b>מיקום המיקרופון</b><div class="opt"><button class="btn" id="sMicReset">החזרה לפינה</button></div>' +
     (pushSupported() ? '<b>התראות בטלפון הזה</b><div class="opt"><button class="btn" id="sPush">' + (pushOn() ? 'פעילות ✓ (שליחה מחדש)' : 'הפעלה') + '</button></div>' : '') +
     '<b>מי משתמש במכשיר</b><div class="opt"><button class="btn" id="sWho">' + esc(ME() || 'בחירה') + ' (החלפה)</button></div>' +
+    '<b>קישור קריאה בלבד (לסוכן AI)</b><div class="opt"><button class="btn" id="sRead">🔗 ניהול הקישור</button></div>' +
     '<p class="note" style="text-align:center;margin:10px 0 0">גרסת האפליקציה: 03.12 09:40</p>' +
     '<div class="row"><button class="btn primary" id="sClose">סגירה</button></div>');
   dlg.querySelectorAll('[data-ms]').forEach(b => b.onclick = () => { try { localStorage.setItem('micSize', b.dataset.ms); } catch (e) {} applyMicSize(); settings(); });
@@ -1228,10 +1229,41 @@ function settings() {
   dlg.querySelectorAll('[data-fx]').forEach(b => b.onclick = () => { try { localStorage.setItem('swipeFx', b.dataset.fx); } catch (e) {} settings(); });
   $('sMicReset').onclick = () => { try { localStorage.removeItem('micPos'); } catch (e) {} const m = $('mic'); m.style.left = m.style.top = m.style.right = m.style.bottom = ''; };
   $('sWho').onclick = () => askWho(false);
+  $('sRead').onclick = readLinkDlg;
   if ($('sPush')) $('sPush').onclick = async () => { const ok = await enablePush(); settings(); if (!ok) showErr(pushHelp()); };
   $('sClose').onclick = closeDlg;
 }
 $('btnSet').onclick = settings;
+
+// ---------- קישור קריאה בלבד: קוד נפרד מהקוד המשפחתי, אי אפשר לשנות דרכו כלום ----------
+async function readLinkDlg() {
+  openDlg('<h3>קישור קריאה בלבד</h3><p class="note">טוען…</p>');
+  let st;
+  try { st = await callQuiet('readLinkInfo'); }
+  catch (e) { openDlg('<h3>קישור קריאה בלבד</h3><p class="note">' + (/פעולה לא מוכרת/.test(e.message) ? 'האפשרות הזו עוד לא זמינה. נסו שוב בעוד כמה דקות.' : esc(e.message)) + '</p><div class="row"><button class="btn" id="rlClose">סגירה</button></div>'); $('rlClose').onclick = closeDlg; return; }
+  drawReadLink(st);
+}
+function drawReadLink(st) {
+  const url = st.on ? window.LUZ_API + '?r=' + st.code : '';
+  const intro = '<p class="note">קישור שמאפשר לסוכן AI (כמו Muse) <b>לקרוא</b> את הלו"ז של 4 השבועות הקרובים. דרכו אי אפשר להוסיף, לשנות או למחוק כלום. הוא נפרד מהקוד המשפחתי, ואפשר לבטל אותו בכל רגע בלי שזה ישפיע על הטלפונים.</p>';
+  if (!st.on) {
+    openDlg('<h3>קישור קריאה בלבד</h3>' + intro + '<p class="note">כרגע אין קישור פעיל.</p><div class="row"><button class="btn primary" id="rlMake">יצירת קישור</button><button class="btn" id="rlClose">סגירה</button></div>');
+    $('rlMake').onclick = async () => { $('rlMake').disabled = true; try { drawReadLink(await callQuiet('readLinkCreate')); } catch (e) { showErr(e.message); closeDlg(); } };
+  } else {
+    openDlg('<h3>קישור קריאה בלבד</h3>' + intro +
+      '<input id="rlUrl" readonly dir="ltr" style="width:100%;font-size:13px;padding:8px;border:1px solid var(--line);border-radius:8px;box-sizing:border-box" value="' + esc(url) + '">' +
+      '<p class="note" style="margin-top:6px">' + (st.last ? 'נקרא לאחרונה: ' + esc(st.last) : 'עוד לא נקרא אף פעם.') + '</p>' +
+      '<div class="row"><button class="btn primary" id="rlCopy">העתקה</button>' + (navigator.share ? '<button class="btn" id="rlShare">שיתוף</button>' : '') + '<button class="btn danger" id="rlOff">ביטול הקישור</button><button class="btn" id="rlClose">סגירה</button></div>');
+    $('rlCopy').onclick = async () => { try { await navigator.clipboard.writeText(url); } catch (e) { const i = $('rlUrl'); i.select(); document.execCommand('copy'); } $('rlCopy').textContent = 'הועתק ✓'; };
+    if ($('rlShare')) $('rlShare').onclick = () => navigator.share({ title: 'הלו"ז שלנו (קריאה בלבד)', url }).catch(() => {});
+    $('rlOff').onclick = async () => {
+      if ($('rlOff').dataset.sure !== '1') { $('rlOff').dataset.sure = '1'; $('rlOff').textContent = 'בטוח? ללחוץ שוב'; return; }
+      $('rlOff').disabled = true;
+      try { drawReadLink(await callQuiet('readLinkRevoke')); } catch (e) { showErr(e.message); closeDlg(); }
+    };
+  }
+  $('rlClose').onclick = closeDlg;
+}
 
 // ---------- סינון לפי אדם ----------
 function applyFilterUI() {
