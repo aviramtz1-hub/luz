@@ -191,6 +191,15 @@
   @media (prefers-reduced-motion: reduce) { #pw .s-now::before { animation: none; } }
   #pw .pw-sec { color: #777; font-size: 13px; margin-bottom: 12px; min-height: 18px; }
   #pw .pw-sec.slow { color: #b35c00; }
+  .fx-pv { display: flex; gap: 10px; align-items: center; background: #f4f4f0; border-radius: 10px; padding: 8px; margin: 4px 0 10px; }
+  .fx-pv img { width: 44px; height: 60px; object-fit: cover; border-radius: 5px; border: 1px solid #ddd; flex: none; }
+  .fx-pv span { font-size: 13px; color: #666; }
+  .fx-l { margin: 0 0 10px; padding: 0; list-style: none; font-size: 15px; line-height: 1.5; }
+  .fx-l li { display: flex; gap: 8px; padding: 5px 8px; border-radius: 8px; }
+  .fx-l li b { min-width: 44px; color: #555; font-weight: 600; flex: none; }
+  .fx-l .ok i { color: #1a8a3a; font-style: normal; } .fx-l .no { background: #fff4e5; } .fx-l .no i { color: #d97706; font-style: normal; } .fx-l .no span { color: #a15c00; }
+  .fx-why { font-size: 13.5px; color: #666; margin: 0 0 12px; line-height: 1.45; }
+  .fx-b { display: flex; flex-direction: column; gap: 8px; } .fx-b .btn { width: 100%; justify-content: center; text-align: center; } .fx-b small { display: block; font-size: 12px; font-weight: 400; opacity: .8; }
   #busyPill { position: fixed; bottom: 22px; left: 50%; transform: translateX(-50%); z-index: 9001; background: #222; color: #fff; padding: 8px 16px; border-radius: 20px; font-size: 14px; display: none; box-shadow: 0 4px 14px rgba(0,0,0,.25); }
   body.isbusy #busy, body.isbusy #busyPill { display: block; }
   body.selmode .item:not(.one) { opacity: .45; }
@@ -691,7 +700,7 @@ function busy(on, label) {
 function runCancelable(promise, ms) {
   const my = ++RUN;
   return new Promise((res, rej) => {
-    const t = setTimeout(() => { if (my === RUN) { RUN++; rej(new Error('זה לוקח יותר מדי זמן. אפשר לנסות שוב.')); } }, ms || 60000);
+    const t = setTimeout(() => { if (my === RUN) { RUN++; const er = new Error('זה לוקח יותר מדי זמן. אפשר לנסות שוב.'); er.code = 'timeout'; rej(er); } }, ms || 60000);
     CANCEL = () => { clearTimeout(t); if (my === RUN) { RUN++; rej(new Error('__cancel__')); } };
     promise.then(v => { clearTimeout(t); if (my === RUN) res(v); }, e => { clearTimeout(t); if (my === RUN) rej(e); });
   });
@@ -700,21 +709,21 @@ function runCancelable(promise, ms) {
 // חלון "קורא את ההודעה": מראה מה נקלט, באיזה שלב, וכמה זמן עבר
 let PW_T = null, PW_URL = '';
 function pwStep(n) { [1, 2, 3].forEach(i => { $('pwS' + i).className = i < n ? 's-done' : i === n ? 's-now' : 's-wait'; }); }
-function pwOpen(kind, src) {
+function pwOpen(kind, src, deep) {
   const img = kind === 'img';
   if (PW_URL) { URL.revokeObjectURL(PW_URL); PW_URL = ''; }
   if (img && src) { PW_URL = URL.createObjectURL(src); $('pwPrev').innerHTML = '<img alt="">'; $('pwPrev').firstChild.src = PW_URL; }
   else $('pwPrev').innerHTML = src ? '<div class="pw-q">' + esc(src) + '</div>' : '';
-  $('pwTitle').textContent = img ? 'קורא את ההודעה…' : 'מבין מה כתבת…';
+  $('pwTitle').textContent = deep ? 'קורא שוב, לאט ובעיון…' : img ? 'קורא את ההודעה…' : 'מבין מה כתבת…';
   $('pwS1').textContent = img ? 'התמונה התקבלה' : 'הטקסט התקבל';
   $('pwS2').textContent = img ? 'קורא ומבין מה כתוב' : 'מבין מה צריך לעשות';
   $('pwS3').textContent = 'מכין לאישור שלך';
   pwStep(img ? 1 : 2);
-  const t0 = Date.now(), usual = img ? 15 : 10;
+  const t0 = Date.now(), usual = deep ? 30 : img ? 15 : 10;
   const tick = () => {
     const n = Math.floor((Date.now() - t0) / 1000), el = $('pwSec');
-    el.classList.toggle('slow', n > 30);
-    el.textContent = n < 2 ? '' : n > 30 ? 'לוקח יותר מהרגיל (כנראה עומס אצל גוגל). עוד רגע…' : 'עוברות ' + n + ' שניות · בדרך כלל עד ' + usual;
+    el.classList.toggle('slow', n > usual * 2);
+    el.textContent = n < 2 ? '' : n > usual * 2 ? 'לוקח יותר מהרגיל (כנראה עומס אצל גוגל). עוד רגע…' : 'עוברות ' + n + ' שניות · בדרך כלל עד ' + usual;
   };
   tick(); clearInterval(PW_T); PW_T = setInterval(tick, 1000);
   $('pw').classList.add('on');
@@ -723,24 +732,87 @@ function pwClose() { clearInterval(PW_T); $('pw').classList.remove('on'); if (PW
 async function pwDone() { pwStep(3); await new Promise(r => setTimeout(r, 350)); pwClose(); }
 $('pwCancel').onclick = () => { if (CANCEL) CANCEL(); pwClose(); };
 
+let LAST_IN = null;
+async function runParse(inp, deep) {
+  showErr(''); busy(true, inp.kind === 'img' ? 'קורא את התמונה…' : 'מבין…'); pwOpen(inp.kind, inp.kind === 'img' ? inp.file : inp.text, deep);
+  try {
+    if (inp.kind === 'img' && !inp.data) {
+      try { const z = await shrinkImage(inp.file); inp.data = z.data; inp.mime = z.mime; }
+      catch (e) { e.code = 'badimg'; throw e; }
+    }
+    pwStep(2);
+    const opts = { me: ME() }; if (deep) opts.deep = true;
+    const ag = agendaText(inp.kind === 'txt' && looksLikeQuestion(inp.text) ? 60 : 21);
+    const r = await runCancelable(callQuiet('parseInput', inp.text, inp.data || '', inp.mime || '', ag, opts), inp.kind === 'img' || deep ? 90000 : 60000);
+    await pwDone(); showConfirm(r);
+  } catch (e) { pwClose(); if (e.message !== '__cancel__') failDlg({ err: e }); }
+  finally { busy(false); }
+}
 async function submitText() {
   const text = $('txt').value.trim();
   if (!text) return;
-  showErr(''); busy(true, 'מבין…'); pwOpen('txt', text);
-  try { const r = await runCancelable(callQuiet('parseInput', text, '', '', agendaText(looksLikeQuestion(text) ? 60 : 21))); await pwDone(); showConfirm(r); }
-  catch (e) { pwClose(); if (e.message !== '__cancel__') showErr(e.message || String(e)); }
-  finally { busy(false); }
+  LAST_IN = { kind: 'txt', text };
+  await runParse(LAST_IN, false);
+}
+async function submitPhoto(file) {
+  LAST_IN = { kind: 'img', text: $('txt').value.trim(), file };
+  try { await runParse(LAST_IN, false); }
+  finally { $('file').value = ''; $('fileCam').value = ''; }
 }
 
-async function submitPhoto(file) {
-  showErr(''); busy(true, 'קורא את התמונה…'); pwOpen('img', file);
-  try {
-    const { data, mime } = await shrinkImage(file);
-    pwStep(2);
-    const r = await runCancelable(callQuiet('parseInput', $('txt').value.trim(), data, mime, agendaText(21)), 90000);
-    await pwDone(); showConfirm(r);
-  } catch (e) { pwClose(); if (e.message !== '__cancel__') showErr(e.message || String(e)); }
-  finally { busy(false); $('file').value = ''; $('fileCam').value = ''; }
+// ---------- כשלא הצלחנו להבין: מה כן הובן, והסיבה האמיתית ----------
+function failReason(e) {
+  const m = String((e && e.message) || e || ''), t = m.match(/^\[(\w+)(?::(\d+))?\]\s*/);
+  if (e && e.code === 'timeout') return 'זה לקח יותר מדי זמן ולא הגיעה תשובה. כנראה עומס אצל גוגל, זו לא בעיה בתמונה או בטקסט.';
+  if (e && e.code === 'badimg') return 'לא הצלחתי לפתוח את קובץ התמונה במכשיר.';
+  if (t && t[1] === 'busy') return 'גוגל (Gemini) עמוס כרגע ולא ענה גם אחרי כמה ניסיונות. זו לא בעיה בתמונה או בטקסט.';
+  if (t && t[1] === 'api') return 'שגיאה אצל גוגל (קוד ' + t[2] + '). זו לא בעיה בתמונה או בטקסט.';
+  if (/Failed to fetch|NetworkError|HTTP 0|Load failed|network/i.test(m) || navigator.onLine === false) return 'אין חיבור לאינטרנט, או שהחיבור נקטע באמצע.';
+  return 'שגיאה לא צפויה: ' + (m.replace(/^\[[^\]]*\]\s*/, '').slice(0, 140) || 'בלי פרטים');
+}
+function resReason(res, isImg) {
+  if (res.reason === 'badjson') return 'התשובה מגוגל הגיעה משובשת ולא הצלחתי לקרוא אותה.';
+  if (res.reason === 'empty') return 'גוגל החזיר תשובה ריקה.';
+  return res.note || (isImg ? 'לא מצאתי בתמונה פרטים של אירוע (תאריך, שעה או פעילות).' : 'לא מצאתי בטקסט פרטים של אירוע (תאריך, שעה או פעילות).');
+}
+let FX_URL = '';
+function failDlg({ res, err }) {
+  const inp = LAST_IN || { kind: 'txt', text: '' }, isImg = inp.kind === 'img';
+  let p = res && res.partial;
+  // פעולה שהגיעה חסרה (בלי תאריך או בלי תיאור) נחשבת "הבנתי רק חלק"
+  if (!p && res && (res.actions || []).length) {
+    const a = res.actions.find(x => x.type === 'add' || x.type === 'add_recurring');
+    if (a) p = { date: /^\d{4}-\d{2}-\d{2}$/.test(a.date || '') ? a.date : '', person: a.person || '', title: a.title || '', time: a.time || '', unsure: {} };
+  }
+  if (FX_URL) { URL.revokeObjectURL(FX_URL); FX_URL = ''; }
+  let pv = '';
+  if (isImg && inp.file) { FX_URL = URL.createObjectURL(inp.file); pv = '<div class="fx-pv"><img alt="" src="' + FX_URL + '"><span>התמונה ששלחת' + (inp.text ? ' · ' + esc(inp.text.slice(0, 40)) : '') + '</span></div>'; }
+  else if (inp.text) pv = '<div class="fx-pv"><span>"' + esc(inp.text.slice(0, 120)) + '"</span></div>';
+  const B = (id, ic, t, sub, cls) => '<button class="btn' + (cls ? ' ' + cls : '') + '" id="' + id + '">' + ic + ' ' + t + (sub ? '<small>' + sub + '</small>' : '') + '</button>';
+  const retry = B('fxRetry', '🔄', 'לנסות שוב, לאט ובעיון', 'ייקח כמה שניות יותר', p ? '' : 'primary');
+  let body;
+  if (p) {
+    const un = p.unsure || {};
+    const row = (f, lab, val, miss) => {
+      const ok = val && !un[f];
+      return '<li class="' + (ok ? 'ok' : 'no') + '"><i>' + (ok ? '✓' : '?') + '</i><b>' + lab + '</b>' + (ok ? esc(val) : '<span>' + esc(un[f] || (val ? 'לא בטוח: ' + val : miss)) + '</span>') + '</li>';
+    };
+    const dl = p.date ? DAYS[dow(p.date)] + ' ' + short(p.date) : '';
+    body = '<h3>הבנתי רק חלק</h3>' + pv + '<ul class="fx-l">' + row('date', 'מתי', dl, 'לא מצאתי תאריך') + row('title', 'מה', p.title, 'לא מצאתי מה האירוע') +
+      row('person', 'מי', p.person, 'לא כתוב למי זה') + row('time', 'שעה', p.time, 'לא מצאתי שעה') + '</ul>' +
+      (res && res.note ? '<p class="fx-why">' + esc(res.note) + '</p>' : '') +
+      '<div class="fx-b">' + B('fxFill', '✏️', 'להשלים ולהוסיף', 'נפתח טופס עם מה שכבר הבנתי', 'primary') + retry;
+  } else {
+    const why = err ? failReason(err) : resReason(res || {}, isImg);
+    body = '<h3>' + (isImg ? 'לא הצלחתי לקרוא את ההודעה' : 'לא הצלחתי להבין') + '</h3>' + pv + '<p class="fx-why">הסיבה: ' + esc(why) + '</p>' +
+      '<div class="fx-b">' + retry + B('fxFill', '✏️', 'להוסיף ידנית');
+  }
+  openDlg(body + B('fxWords', '💬', 'לכתוב במילים שלי') + B('fxClose', '', 'סגירה', '', 'soft') + '</div>');
+  const done = () => { if (FX_URL) { URL.revokeObjectURL(FX_URL); FX_URL = ''; } };
+  $('fxClose').onclick = () => { done(); closeDlg(); };
+  $('fxRetry').onclick = () => { done(); closeDlg(); runParse(inp, true); };
+  $('fxWords').onclick = () => { done(); closeDlg(); const t = $('txt'); t.scrollIntoView({ block: 'center' }); t.focus(); };
+  $('fxFill').onclick = () => { done(); editForm({ kind: 'one', it: null, pre: p ? { date: p.date, person: p.person, title: p.title, time: p.time } : (isImg ? null : { title: inp.text.slice(0, 80) }) }); };
 }
 
 function shrinkImage(file) {
@@ -802,6 +874,7 @@ function ovlHtml(a) { const c = clashesFor(a); return c.length ? '<span class="o
 function showConfirm(res) {
   const acts = (res.actions || []).filter(valid);
   PENDING = acts; LASTRES = res; EDITING = false; RM_VAL = 0; NOWHO_OK = false; CHK = acts.map(() => true);
+  if (!acts.length && !res.answer) { failDlg({ res }); return; }
   if (!acts.length) {
     const msg = res.answer ? '<div class="answer">' + esc(res.answer).replace(/\n/g, '<br>') + '</div>'
                            : '<p class="note">' + esc(res.note || 'לא מצאתי מה להוסיף. אפשר לנסח שוב?') + '</p>';
@@ -1626,9 +1699,12 @@ async function saveRecEdit(it, ds, off, v) {
   if (serverV5()) add.remind = rm;
   await save([{ type: 'end_recurring', recurringId: it.id, until: prev }, add]);
 }
-function editForm({ kind, it, ds, off }) {
+function editForm({ kind, it, ds, off, pre }) {
   const isNew = !it; RM_VAL = isNew ? 0 : (it.remind || 0); MV_FROM = !isNew && kind === 'rec' && ds ? ds : '';
-  it = it || { person: '', title: '', time: '', date: DATA.today, weekday: dow(DATA.today) };
+  if (!it) {
+    const pd = pre && /^\d{4}-\d{2}-\d{2}$/.test(pre.date || '') ? pre.date : DATA.today;
+    it = { person: (pre && pre.person) || '', title: (pre && pre.title) || '', time: (pre && pre.time) || '', date: pd, weekday: dow(pd) };
+  }
   openDlg('<h3>' + (isNew ? 'הוספה ידנית' : 'עריכה') + '</h3>' + (!isNew && kind === 'rec' && ds ? scopeChips(ds) : '') + '<div class="form">' +
     (isNew ? '<label>סוג<select id="fKind"><option value="one">חד־פעמי</option><option value="rec">קבוע כל שבוע</option></select></label>' : '') +
     '<label id="lDate">תאריך<input id="fDate" type="date" value="' + esc(MV_FROM || it.date || DATA.today) + '"></label>' + '<div class="mv-note" id="mvNote" hidden></div>' +
