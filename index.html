@@ -200,6 +200,12 @@
   .fx-l .ok i { color: #1a8a3a; font-style: normal; } .fx-l .no { background: #fff4e5; } .fx-l .no i { color: #d97706; font-style: normal; } .fx-l .no span { color: #a15c00; }
   .fx-why { font-size: 13.5px; color: #666; margin: 0 0 12px; line-height: 1.45; }
   .fx-b { display: flex; flex-direction: column; gap: 8px; } .fx-b .btn { width: 100%; justify-content: center; text-align: center; } .fx-b small { display: block; font-size: 12px; font-weight: 400; opacity: .8; }
+  .pc-l, .pc-log { list-style: none; padding: 0; margin: 0 0 10px; font-size: 14.5px; }
+  .pc-l li { display: flex; gap: 8px; padding: 6px 8px; border-radius: 8px; margin-bottom: 4px; line-height: 1.4; }
+  .pc-l li i { font-style: normal; font-weight: 700; flex: none; width: 16px; text-align: center; } .pc-l li small { display: block; color: #777; font-size: 12.5px; }
+  .pc-l .ok i { color: #1a8a3a; } .pc-l .no { background: #fdecec; } .pc-l .no i { color: #c92a2a; } .pc-l .mid { background: #fff4e5; } .pc-l .mid i { color: #d97706; }
+  .pc-log li { font-size: 13px; padding: 3px 0; border-bottom: 1px solid var(--line); } .pc-log span { color: #666; }
+  .pc-tip { margin: 8px 0; font-size: 14px; } .pc-tip summary { cursor: pointer; font-weight: 700; color: var(--accent); } .pc-tip ol { padding-inline-start: 20px; margin: 6px 0; line-height: 1.5; }
   #busyPill { position: fixed; bottom: 22px; left: 50%; transform: translateX(-50%); z-index: 9001; background: #222; color: #fff; padding: 8px 16px; border-radius: 20px; font-size: 14px; display: none; box-shadow: 0 4px 14px rgba(0,0,0,.25); }
   body.isbusy #busy, body.isbusy #busyPill { display: block; }
   body.selmode .item:not(.one) { opacity: .45; }
@@ -1195,6 +1201,59 @@ function maybeAskPush() {
 }
 if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', e => { if (e.data && e.data.type === 'refresh') refresh(); });
 
+// ---------- בדיקת התראות: מה עובד, מה לא, ושליחת התראת בדיקה ----------
+const PUSH_KIND = { update: 'עדכון', morning: 'הודעת בוקר', weekly: 'סיכום שבועי', remind: 'תזכורת', test: 'בדיקה' };
+const PUSH_POPUP_TIP = '<details class="pc-tip"><summary>איך לגרום להתראה לקפוץ על המסך</summary><ol>' +
+  '<li>לוחצים לחיצה ארוכה על אייקון "הלו״ז שלנו" במסך הבית, ואז על ⓘ (פרטי אפליקציה).</li>' +
+  '<li>נכנסים ל"התראות" ומוודאים שהן מופעלות.</li>' +
+  '<li>נכנסים לסוג ההתראה (לפעמים כתוב שם הכתובת של האתר) ובוחרים "התראה קופצת" / "הצגה על המסך" / "פופ-אפ", ומפעילים צליל.</li>' +
+  '<li>אם ההתראות מגיעות באיחור: בפרטי האפליקציה של Chrome, "סוללה", לבחור "ללא הגבלה".</li>' +
+  '<li>לוודא שמצב "נא לא להפריע" כבוי.</li></ol></details>';
+async function pushCheckDlg() {
+  openDlg('<h3>🩺 בדיקת התראות</h3><p class="note">בודק…</p>');
+  const perm = 'Notification' in window ? Notification.permission : 'none';
+  let sub = null;
+  try { const reg = await navigator.serviceWorker.getRegistration(); sub = reg && await reg.pushManager.getSubscription(); } catch (e) {}
+  if (perm === 'granted') { await enablePush(true); try { const reg = await navigator.serviceWorker.ready; sub = await reg.pushManager.getSubscription(); } catch (e) {} }
+  let dg = null, err = '';
+  try { dg = await callQuiet('pushDiag', ME(), sub ? sub.endpoint : ''); } catch (e) { err = /פעולה לא מוכרת/.test(e.message) ? 'הבדיקה עוד לא זמינה, נסו בעוד כמה דקות.' : e.message; }
+  const R = (ok, t, sub) => '<li class="' + (ok === true ? 'ok' : ok === false ? 'no' : 'mid') + '"><i>' + (ok === true ? '✓' : ok === false ? '✗' : '?') + '</i><div>' + t + (sub ? '<small>' + sub + '</small>' : '') + '</div></li>';
+  let h = '<ul class="pc-l">';
+  h += perm === 'granted' ? R(true, 'הטלפון הזה מרשה התראות') : perm === 'denied' ? R(false, 'ההתראות חסומות בטלפון הזה', 'הגדרות הטלפון ← אפליקציות ← "הלו״ז שלנו" (או Chrome) ← התראות ← להפעיל') : R(null, 'עוד לא אישרת התראות בטלפון הזה', 'לוחצים "הפעלה" למטה');
+  if (dg) {
+    const mine = dg.subs.some(s => s.mine);
+    h += mine ? R(true, 'הטלפון הזה רשום לקבלת התראות') : R(false, 'הטלפון הזה לא רשום לקבלת התראות', perm === 'granted' ? 'לוחצים "הפעלה" למטה כדי לרשום מחדש' : '');
+    const allOn = dg.triggers.every(t => t.on);
+    if (dg.trigErr) h += R(null, 'לא הצלחתי לבדוק את השליחה האוטומטית אצל גוגל', esc(dg.trigErr));
+    else h += R(allOn, allOn ? 'השליחה האוטומטית אצל גוגל פעילה' + (dg.fixed ? ' (הייתה כבויה ותוקנה עכשיו)' : '') : 'השליחה האוטומטית אצל גוגל לא פעילה',
+      'הודעת בוקר ב־' + dg.morningHour + ':00 (רק כשיש משהו באותו יום) · סיכום במוצאי שבת ב־' + dg.weeklyHour + ':00 · תזכורות נבדקות כל 5 דקות');
+    const by = {}; dg.subs.forEach(s => { by[s.who] = (by[s.who] || 0) + 1; });
+    const people = Object.keys(by);
+    h += R(people.length ? true : false, 'מכשירים רשומים: ' + (people.length ? people.map(p => esc(p) + (by[p] > 1 ? ' (' + by[p] + ')' : '')).join(', ') : 'אף אחד'),
+      (DATA.adults || []).filter(a => !by[a]).length ? 'עוד לא רשומים: ' + esc(DATA.adults.filter(a => !by[a]).join(', ')) + '. צריך לפתוח את הבדיקה הזו גם בטלפון שלהם.' : '');
+    const log = (dg.log || []).slice(-5).reverse();
+    h += '</ul><b>שליחות אחרונות</b>' + (log.length ? '<ul class="pc-log">' + log.map(l => {
+      const d = new Date(l.ts), t = d.getDate() + '.' + (d.getMonth() + 1) + ' ' + String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+      return '<li><span>' + t + ' · ' + (PUSH_KIND[l.kind] || l.kind || 'התראה') + '</span> ' + (l.res || []).map(r => esc(r.who) + (r.code < 300 ? ' ✓' : ' ✗' + r.code)).join(', ') + '</li>';
+    }).join('') + '</ul>' : '<p class="note">עוד לא נרשמו שליחות (הרישום התחיל עכשיו).</p>');
+  } else h += '</ul><p class="err">' + esc(err) + '</p>';
+  h += PUSH_POPUP_TIP + '<div id="pcRes" class="note"></div><div class="row">' +
+    (perm !== 'granted' || (dg && !dg.subs.some(s => s.mine)) ? '<button class="btn primary" id="pcOn">הפעלה</button>' : '<button class="btn primary" id="pcTest">📨 לשלוח לטלפון הזה התראת בדיקה</button>') +
+    '<button class="btn" id="pcClose">סגירה</button></div>';
+  openDlg('<h3>🩺 בדיקת התראות</h3>' + h);
+  $('pcClose').onclick = closeDlg;
+  if ($('pcOn')) $('pcOn').onclick = async () => { const ok = await enablePush(); if (!ok) $('pcRes').textContent = pushHelp(); else pushCheckDlg(); };
+  if ($('pcTest')) $('pcTest').onclick = async () => {
+    $('pcTest').disabled = true; $('pcRes').textContent = 'שולח…';
+    try {
+      const r = await callQuiet('pushTest', ME(), sub ? sub.endpoint : '');
+      const bad = (r.res || []).filter(x => x.code >= 300);
+      $('pcRes').textContent = !r.sent ? 'לא נמצא רישום לטלפון הזה. לוחצים "הפעלה".' : bad.length ? 'גוגל לא הצליח למסור את ההתראה (קוד ' + bad[0].code + '). כדאי ללחוץ על "התראות בטלפון הזה" ← שליחה מחדש.' : 'נשלחה ✓. היא אמורה להופיע תוך כמה שניות. אם היא מופיעה רק בווילון ולא קופצת, ראו "איך לגרום להתראה לקפוץ".';
+    } catch (e) { $('pcRes').textContent = e.message; }
+    $('pcTest').disabled = false;
+  };
+}
+
 // ---------- שיתוף מוואטסאפ (או כל אפליקציה) ללו"ז ----------
 async function receiveShare() {
   if (!('caches' in window)) return;
@@ -1219,7 +1278,7 @@ function settings() {
     '<b>צבעים</b><div class="opt pal">' + Object.keys(PALETTES).map(n => '<button class="sw' + (n === palName() ? ' on' : '') + '" data-pal="' + n + '" aria-label="' + n + '"><i style="background:' + PALETTES[n].accent + '"></i><span>' + n + '</span></button>').join('') + '</div>' +
     '<b>סגנון ההחלקה בין שבועות</b><div class="opt"><button class="btn' + (swipeFx() === 'blur' ? ' on' : '') + '" data-fx="blur">טשטוש</button><button class="btn' + (swipeFx() === 'carousel' ? ' on' : '') + '" data-fx="carousel">קרוסלה</button></div>' +
     '<b>מיקום המיקרופון</b><div class="opt"><button class="btn" id="sMicReset">החזרה לפינה</button></div>' +
-    (pushSupported() ? '<b>התראות בטלפון הזה</b><div class="opt"><button class="btn" id="sPush">' + (pushOn() ? 'פעילות ✓ (שליחה מחדש)' : 'הפעלה') + '</button></div>' : '') +
+    (pushSupported() ? '<b>התראות בטלפון הזה</b><div class="opt"><button class="btn" id="sPush">' + (pushOn() ? 'פעילות ✓ (שליחה מחדש)' : 'הפעלה') + '</button><button class="btn" id="sPushChk">🩺 בדיקת התראות</button></div>' : '') +
     '<b>מי משתמש במכשיר</b><div class="opt"><button class="btn" id="sWho">' + esc(ME() || 'בחירה') + ' (החלפה)</button></div>' +
     '<b>קישור קריאה בלבד (לסוכן AI)</b><div class="opt"><button class="btn" id="sRead">🔗 ניהול הקישור</button></div>' +
     '<p class="note" style="text-align:center;margin:10px 0 0">גרסת האפליקציה: 03.12 09:40</p>' +
@@ -1230,6 +1289,7 @@ function settings() {
   $('sMicReset').onclick = () => { try { localStorage.removeItem('micPos'); } catch (e) {} const m = $('mic'); m.style.left = m.style.top = m.style.right = m.style.bottom = ''; };
   $('sWho').onclick = () => askWho(false);
   $('sRead').onclick = readLinkDlg;
+  if ($('sPushChk')) $('sPushChk').onclick = pushCheckDlg;
   if ($('sPush')) $('sPush').onclick = async () => { const ok = await enablePush(); settings(); if (!ok) showErr(pushHelp()); };
   $('sClose').onclick = closeDlg;
 }

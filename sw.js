@@ -31,6 +31,7 @@ async function pushContent() {
     const res = await fetch(self.LUZ_API, { method: 'POST', body: JSON.stringify({ fn: 'pushText', args: [cfg.k, cfg.me || ''] }) });
     const j = await res.json(); if (!j.ok) return generic;
     const lines = j.data.lines || [], kind = j.data.kind || 'update';
+    if (kind === 'test') return { title: 'בדיקת התראות', body: lines.join('\n'), tag: 'luz-test', sticky: false };
     if (kind === 'weekly') return { title: 'השבוע הקרוב בלו"ז', body: lines.join('\n'), tag: 'luz-week', sticky: false };
     if (kind === 'remind' && lines.length) return { title: 'תזכורת', body: lines.join('\n'), tag: 'luz-remind', sticky: true };
     if (j.data.unseen && kind === 'update') {
