@@ -1674,7 +1674,18 @@ function itemMenu(kind, id, ds) {
       '<button class="btn" id="mEdit">' + MI('✏️') + 'עריכה</button>' +
       '<button class="btn danger" id="mDel">' + MI('🗑️') + 'הסרה מהקבועים</button>' +
       '</div>');
-    if (off) $('mUn').onclick = async () => { closeDlg(); await save([{ type: 'uncancel', recurringId: id, date: ds }]); };
+    if (off) $('mUn').onclick = async () => {
+      // אם המופע הזה הועבר ליום אחר, שואלים אם להסיר גם את ההשלמה, כדי שלא יופיע פעמיים
+      const mv = dayEntriesAll(ds).find(e => e.kind === 'rec' && e.id === id && e.movedTo);
+      const moved = mv && DATA.items.find(i => i.type === 'oneoff' && i.recurringId === id && i.date === mv.movedTo);
+      if (!moved) { closeDlg(); await save([{ type: 'uncancel', recurringId: id, date: ds }]); return; }
+      openDlg('<h3>מתקיים בכל זאת ב־' + short(ds) + '</h3><p class="note">המופע הזה הועבר ליום ' + DAYS[dow(moved.date)] + ' ' + short(moved.date) + '. מה לעשות שם?</p><div class="dlg-actions menu">' +
+        '<button class="btn primary" id="unBoth">להחזיר ל־' + short(ds) + ' ולהסיר מ־' + short(moved.date) + '</button>' +
+        '<button class="btn" id="unKeep">להשאיר בשני הימים</button><button class="btn soft" id="unNo">ביטול</button></div>');
+      $('unNo').onclick = closeDlg;
+      $('unKeep').onclick = async () => { closeDlg(); await save([{ type: 'uncancel', recurringId: id, date: ds }]); };
+      $('unBoth').onclick = async () => { closeDlg(); await save([{ type: 'uncancel', recurringId: id, date: ds }, delAct(moved.id)]); };
+    };
     else $('mOff').onclick = async () => { closeDlg(); await save([{ type: 'cancel', recurringId: id, date: ds }]); };
     $('mEdit').onclick = () => editForm({ kind: 'rec', it: r, ds, off });
     $('mDel').onclick = async () => { closeDlg(); await save([{ type: 'delete_recurring', recurringId: id }]); };
