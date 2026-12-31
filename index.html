@@ -532,6 +532,18 @@ function dayEntries(ds) {
 }
 function recOn(r, ds) { return r.weekday === dow(ds) && (!r.from || ds >= r.from) && (!r.until || ds <= r.until); }
 const recLive = r => !(r.until && r.until < DATA.today);
+// מופע שבוטל קודם ואז הועבר (שתי שמירות נפרדות): הביטול הקרוב ביותר של אותו קבוע, עד שבוע לכל כיוון
+function nearCancel(rid, ds) {
+  const t = Date.parse(ds);
+  let best = null, bd = 8;
+  DATA.items.forEach(i => {
+    if (i.type !== 'cancel' || i.recurringId !== rid || i.date === ds) return;
+    if (DATA.items.some(o => o.type === 'oneoff' && o.recurringId === rid && o.date === i.date)) return;
+    const d = Math.abs(Date.parse(i.date) - t) / 86400000;
+    if (d < bd) { bd = d; best = i; }
+  });
+  return best;
+}
 function dayEntriesAll(ds, withDel) {
   const w = dow(ds);
   const cancels = new Set(DATA.items.filter(i => i.type === 'cancel' && i.date === ds).map(i => i.recurringId));
@@ -550,14 +562,16 @@ function dayEntriesAll(ds, withDel) {
   one.forEach(e => {
     if (e.orig) return;
     const src = DATA.items.find(i => i.id === e.id); if (!src || !src.recurringId || !e.ts) return;
-    const c = DATA.items.find(i => i.type === 'cancel' && i.recurringId === src.recurringId && i.ts === e.ts && i.date !== ds);
-    const r = c && DATA.recurring.find(x => x.id === src.recurringId);
+    const r0 = DATA.recurring.find(x => x.id === src.recurringId);
+    const c = DATA.items.find(i => i.type === 'cancel' && i.recurringId === src.recurringId && i.ts === e.ts && i.date !== ds) || (r0 && r0.weekday !== dow(ds) ? nearCancel(src.recurringId, ds) : null);
+    const r = c && r0;
     if (r) { e.movedFrom = c.date; e.orig = { person: r.person, title: r.title, time: r.time }; }
   });
   rec.forEach(e => {
     if (!e.off) return;
     const c = DATA.items.find(i => i.type === 'cancel' && i.recurringId === e.id && i.date === ds); if (!c || !c.ts) return;
-    const m = DATA.items.find(i => i.type === 'oneoff' && i.recurringId === e.id && i.ts === c.ts && i.date !== ds);
+    const m = DATA.items.find(i => i.type === 'oneoff' && i.recurringId === e.id && i.ts === c.ts && i.date !== ds) ||
+      DATA.items.find(i => i.type === 'oneoff' && i.recurringId === e.id && i.date !== ds && dow(i.date) !== dow(ds) && nearCancel(e.id, i.date) === c);
     if (m) e.movedTo = m.date;
   });
   for (let k = rec.length - 1; k >= 0; k--) if (replaced.has(rec[k].id)) rec.splice(k, 1);
@@ -1783,6 +1797,8 @@ async function saveRecEdit(it, ds, off, v) {
   if (sc === 'one') {
     const acts = [];
     if (!off) acts.push({ type: 'cancel', recurringId: it.id, date: ds, quiet: true });
+    // כבר בוטל קודם ועכשיו מועבר: מחדשים את הביטול באותה שמירה, כדי ששני הימים יסומנו "הועבר"
+    else if (nd !== ds) acts.push({ type: 'uncancel', recurringId: it.id, date: ds, quiet: true }, { type: 'cancel', recurringId: it.id, date: ds, quiet: true });
     acts.push({ type: 'add', date: nd, ...v, remind: rm, recurringId: it.id, quiet: true });
     await save(acts); return;
   }
