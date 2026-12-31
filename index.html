@@ -1294,6 +1294,7 @@ function settings() {
     '<b>מיקום המיקרופון</b><div class="opt"><button class="btn" id="sMicReset">החזרה לפינה</button></div>' +
     (pushSupported() ? '<b>התראות בטלפון הזה</b><div class="opt"><button class="btn" id="sPush">' + (pushOn() ? 'פעילות ✓ (שליחה מחדש)' : 'הפעלה') + '</button><button class="btn" id="sPushChk">🩺 בדיקת התראות</button></div>' : '') +
     '<b>מי משתמש במכשיר</b><div class="opt"><button class="btn" id="sWho">' + esc(ME() || 'בחירה') + ' (החלפה)</button></div>' +
+    (DATA && DATA.backup ? '<b>💾 גיבוי אוטומטי</b><p class="note" style="margin:2px 0 10px">פעמיים בשבוע (ראשון ורביעי ב־3:00 בלילה), נשמרים 4 הגיבויים האחרונים. ' + (DATA.backup.last ? 'הגיבוי האחרון: ' + esc(DATA.backup.last) + '.' : 'הגיבוי הראשון ייווצר בדקות הקרובות.') + '</p>' : '') +
     '<b>קישור קריאה בלבד (לסוכן AI)</b><div class="opt"><button class="btn" id="sRead">🔗 ניהול הקישור</button></div>' +
     '<p class="note" style="text-align:center;margin:10px 0 0">גרסת האפליקציה: 03.12 09:40</p>' +
     '<div class="row"><button class="btn primary" id="sClose">סגירה</button></div>');
